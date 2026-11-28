@@ -25,7 +25,7 @@ const missionSubEl = document.getElementById('mission-sub');
 const missionFillEl = document.getElementById('mission-fill');
 const gameOverEl = document.getElementById('gameover');
 
-function renderErrorBanner(title, err) {
+function showLoopError(label, err) {
   const dpr = window.devicePixelRatio || 1;
   canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
   canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
@@ -35,17 +35,17 @@ function renderErrorBanner(title, err) {
   ctx.fillStyle = '#f87171';
   ctx.font = 'bold 14px monospace';
   ctx.textAlign = 'left';
-  ctx.fillText(title, 20, 155);
+  ctx.fillText(label, 20, 155);
   ctx.fillStyle = '#e2e8f0';
   ctx.font = '12px monospace';
-  const raw = String(err && err.stack ? err.stack : err);
-  const lines = raw.split('\n').slice(0, 12);
-  for (let i = 0; i < lines.length; i++) {
-    ctx.fillText(lines[i].slice(0, 96), 20, 180 + i * 18);
+  const msg = String(err && err.stack ? err.stack : err);
+  const rows = msg.split('\n').slice(0, 12);
+  for (let i = 0; i < rows.length; i++) {
+    ctx.fillText(rows[i].slice(0, 96), 20, 180 + i * 18);
   }
 }
 
-async function startGame() {
+async function runIsoWalk() {
   const mapMod = await import('./map.js');
   const chunksMod = await import('./chunks.js');
   const editorMod = await import('./editor.js');
@@ -55,14 +55,14 @@ async function startGame() {
   const renderMod = await import('./render.js');
   const netMod = await import('./net.js');
 
-  function syncCanvasSize() {
+  function handleResize() {
     const dpr = window.devicePixelRatio || 1;
     canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
     canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
-  window.addEventListener('resize', syncCanvasSize);
-  syncCanvasSize();
+  window.addEventListener('resize', handleResize);
+  handleResize();
 
   const player = {
     x: mapMod.QUARRY_X - 1.5,
@@ -99,12 +99,12 @@ async function startGame() {
   const { toggleBag } = invMod.initInventory(player);
   mapMod.spawnNextRescueFlare();
 
-  editorMod.initMapEditor(player, function onMapEdited() {
+  editorMod.initMapEditor(player, function refreshChunks() {
     activeChunks = chunksMod.getActiveChunks(player.x, player.y, 1);
   });
 
   if (closeCraftBtn) {
-    closeCraftBtn.addEventListener('pointerdown', function onCloseCraft(e) {
+    closeCraftBtn.addEventListener('pointerdown', function closeCraft(e) {
       e.preventDefault();
       e.stopPropagation();
       craftModal.classList.remove('open');
@@ -116,7 +116,7 @@ async function startGame() {
       if (msg.state === 'open') chunksMod.openedDoors.add(msg.key);
       else chunksMod.openedDoors.delete(msg.key);
       for (const c of activeChunks) {
-        const d = c.doors.find(function matchDoor(item) {
+        const d = c.doors.find(function findDoor(item) {
           return item.key === msg.key;
         });
         if (d) d.state = msg.state;
@@ -125,7 +125,7 @@ async function startGame() {
     onRemoteLoot: function onRemoteLoot(msg) {
       chunksMod.lootedIds.add(msg.id);
       for (const c of activeChunks) {
-        const idx = c.loot.findIndex(function matchLoot(item) {
+        const idx = c.loot.findIndex(function findLoot(item) {
           return item.id === msg.id;
         });
         if (idx !== -1) c.loot.splice(idx, 1);
@@ -134,7 +134,7 @@ async function startGame() {
     onRemoteZombieKill: function onRemoteZombieKill(msg) {
       chunksMod.killedZombieIds.add(msg.id);
       for (const c of activeChunks) {
-        const idx = c.zombies.findIndex(function matchZombie(z) {
+        const idx = c.zombies.findIndex(function findZombie(z) {
           return z.id === msg.id;
         });
         if (idx !== -1) c.zombies.splice(idx, 1);
@@ -155,7 +155,7 @@ async function startGame() {
     }
   });
 
-  function selectArchetype(arch) {
+  function chooseArchetype(arch) {
     if (!arch || player.started) return;
     invMod.applyArchetypeLoadout(player, arch);
     archBadge.textContent = arch.toUpperCase();
@@ -165,25 +165,25 @@ async function startGame() {
     invMod.showToast('Tap the minimap anytime to inspect or edit the 2048x2048 world!');
   }
 
-  window.__applyArchetype = selectArchetype;
+  window.__applyArchetype = chooseArchetype;
   if (window.__selectedArchetype) {
-    selectArchetype(window.__selectedArchetype);
+    chooseArchetype(window.__selectedArchetype);
   }
 
-  document.querySelectorAll('.arch-btn').forEach(function bindArchBtn(btn) {
+  document.querySelectorAll('.arch-btn').forEach(function attachArch(btn) {
     const arch = btn.dataset.arch;
-    btn.addEventListener('pointerdown', function onArchPointerDown(e) {
+    btn.addEventListener('pointerdown', function onDown(e) {
       e.preventDefault();
       e.stopPropagation();
-      selectArchetype(arch);
+      chooseArchetype(arch);
     });
-    btn.addEventListener('click', function onArchClick(e) {
+    btn.addEventListener('click', function onClick(e) {
       e.preventDefault();
-      selectArchetype(arch);
+      chooseArchetype(arch);
     });
   });
 
-  function smashDoor(d) {
+  function bashDoor(d) {
     const weapon = combatMod.WEAPONS[player.equippedWeapon] || combatMod.WEAPONS.fists;
     if (weapon.type === 'ranged') {
       invMod.showToast('Equip a Crowbar or Fire Axe to smash doors!');
@@ -221,10 +221,9 @@ async function startGame() {
     }
   }
 
-  function handleDoorAction() {
+  function triggerDoor() {
     if (!nearbyDoor || player.dead) return;
     const d = nearbyDoor;
-
     if (d.state === 'unlocked') {
       d.state = 'open';
       chunksMod.openedDoors.add(d.key);
@@ -232,7 +231,6 @@ async function startGame() {
       invMod.showToast('Opened door');
       return;
     }
-
     if (d.state === 'open') {
       const mx = d.orient === 'H' ? d.x + 0.5 : d.x;
       const my = d.orient === 'H' ? d.y : d.y + 0.5;
@@ -246,7 +244,6 @@ async function startGame() {
       invMod.showToast('Closed door');
       return;
     }
-
     if (d.state === 'locked') {
       if (invMod.hasLockpick()) {
         invMod.consumeLockpick(player);
@@ -256,19 +253,17 @@ async function startGame() {
         invMod.showToast('Picked lock!');
         return;
       }
-      smashDoor(d);
+      bashDoor(d);
       return;
     }
-
     if (d.state === 'barricaded') {
-      smashDoor(d);
+      bashDoor(d);
     }
   }
 
-  function handleConvoyLoad() {
+  function triggerConvoyLoad() {
     const garage = mapMod.convoyGarage;
     if (Math.hypot(garage.x - player.x, garage.y - player.y) > 2.4) return;
-
     if (garage.points >= garage.targetPoints && !garage.launched) {
       garage.launched = true;
       netMod.broadcastWorldEvent({
@@ -282,19 +277,17 @@ async function startGame() {
       gameOverEl.querySelector('p').textContent =
         'Act 1 Complete! Departed with ' + garage.specialists + ' Specialists.';
       gameOverEl.querySelector('button').textContent = 'Continue Roaming Act 1';
-      gameOverEl.querySelector('button').onclick = function onContinueRoam() {
+      gameOverEl.querySelector('button').onclick = function resumeAct1() {
         gameOverEl.classList.remove('show');
       };
       gameOverEl.classList.add('show');
       return;
     }
-
     const added = invMod.deliverConvoySupplies(player);
     if (added === 0) {
       invMod.showToast('Scavenge Supplies or Heavy Crates in Rockmart!');
       return;
     }
-
     netMod.broadcastWorldEvent({
       kind: 'convoy',
       points: garage.points,
@@ -303,7 +296,7 @@ async function startGame() {
     invMod.showToast('Loaded +' + added + ' Convoy Supplies & +' + added * 2 + ' Scrap!');
   }
 
-  function handleSpecialAction() {
+  function triggerSpecial() {
     if (player.dead) return;
     const ev = mapMod.rescueEvent;
     if (canRescueNow && ev.active && !ev.following) {
@@ -335,9 +328,9 @@ async function startGame() {
         grabBtn.classList.remove('visible');
       }
     },
-    onDoor: handleDoorAction,
-    onRepair: handleConvoyLoad,
-    onSpecial: handleSpecialAction,
+    onDoor: triggerDoor,
+    onRepair: triggerConvoyLoad,
+    onSpecial: triggerSpecial,
     onRotate: function onRotate() {
       const rot = mapMod.rotateCamera();
       invMod.showToast('Camera: ' + rot * 90 + ' deg');
@@ -349,14 +342,13 @@ async function startGame() {
     const qc = mapMod.getQuarryCenter();
     const ev = mapMod.rescueEvent;
     const garage = mapMod.convoyGarage;
-
     if (ev.active && ev.following) {
       return { x: qc.x, y: qc.y, isGarage: true, color: '#f472b6' };
     }
     if (
       garage.points >= garage.targetPoints ||
       player.carryingCrate ||
-      invMod.inventory.some(function hasConvoyItem(i) {
+      invMod.inventory.some(function checkConvoy(i) {
         return i.type === 'convoy';
       })
     ) {
@@ -365,7 +357,6 @@ async function startGame() {
     if (ev.active && !ev.following && ev.radioPingTimer > 0) {
       return { x: ev.x, y: ev.y, isGarage: false, color: '#f472b6' };
     }
-
     let closest = null;
     let bestDist = Infinity;
     for (const item of mapMod.getNearbyLootList(activeChunks)) {
@@ -385,13 +376,12 @@ async function startGame() {
     return closest;
   }
 
-  function update(dt) {
+  function stepSimulation(dt) {
     if (!player.started || player.dead) return;
     activeChunks = chunksMod.getActiveChunks(player.x, player.y, 1);
 
     const ev = mapMod.rescueEvent;
     const garage = mapMod.convoyGarage;
-
     if (ev.radioPingTimer > 0) {
       ev.radioPingTimer = Math.max(0, ev.radioPingTimer - dt);
     }
@@ -517,7 +507,7 @@ async function startGame() {
       player.dead = true;
       if (player.carryingCrate) invMod.dropHeavyCrate(player);
       gameOverEl.querySelector('h1').textContent = player.hunger === 0 ? 'YOU STARVED' : 'YOU DIED';
-      gameOverEl.querySelector('button').onclick = function onRespawn() {
+      gameOverEl.querySelector('button').onclick = function reloadGame() {
         location.reload();
       };
       gameOverEl.classList.add('show');
@@ -525,10 +515,10 @@ async function startGame() {
     }
 
     const bagPts = invMod.inventory
-      .filter(function isConvoy(i) {
+      .filter(function filterConvoy(i) {
         return i.type === 'convoy';
       })
-      .reduce(function sumPts(s, i) {
+      .reduce(function reducePts(s, i) {
         return s + (i.value || 1);
       }, 0);
     const totalCarried = bagPts + (player.carryingCrate ? player.carryingCrate.value || 4 : 0);
@@ -635,11 +625,11 @@ async function startGame() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     try {
-      update(dt);
+      stepSimulation(dt);
       renderMod.renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, getObjectiveTarget());
       renderMod.renderMinimap(mctx, player, activeChunks);
     } catch (err) {
-      renderErrorBanner('LOOP ERROR', err);
+      showLoopError('LOOP ERROR', err);
       return;
     }
 
@@ -649,6 +639,6 @@ async function startGame() {
   requestAnimationFrame(frameLoop);
 }
 
-startGame().catch(function onStartError(err) {
-  renderErrorBanner('START ERROR', err);
+runIsoWalk().catch(function onRunError(err) {
+  showLoopError('RUN ERROR', err);
 });
