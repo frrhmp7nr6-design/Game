@@ -77,6 +77,22 @@ const missionSubEl = document.getElementById('mission-sub');
 const missionFillEl = document.getElementById('mission-fill');
 const gameOverEl = document.getElementById('gameover');
 
+let fatalError = null;
+
+function showFatalError(label, err) {
+  const msg = err && err.stack ? err.stack : String(err && err.message ? err.message : err);
+  fatalError = `${label}: ${msg}`;
+  if (archModal) archModal.classList.add('hidden');
+}
+
+window.addEventListener('error', (e) => {
+  showFatalError(`Window Error (${e.filename || 'module'}:${e.lineno || 0})`, e.error || e.message);
+});
+
+window.addEventListener('unhandledrejection', (e) => {
+  showFatalError('Promise Rejection', e.reason);
+});
+
 function resize() {
   canvas.width = window.innerWidth * devicePixelRatio;
   canvas.height = window.innerHeight * devicePixelRatio;
@@ -170,7 +186,6 @@ initNetwork(player, {
   }
 });
 
-// Select Survivor Archetype (supports immediate pre-module taps via window.__selectedArchetype)
 function selectArchetype(arch) {
   if (!arch || player.started) return;
   applyArchetypeLoadout(player, arch);
@@ -671,9 +686,30 @@ function loop(now) {
   const dt = Math.min((now - lastTime) / 1000, 0.1);
   lastTime = now;
 
-  update(dt);
-  renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, getObjectiveTarget());
-  renderMinimap(mctx, player, activeChunks);
+  if (fatalError) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#090d14';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#f87171';
+    ctx.font = 'bold 14px monospace';
+    const lines = fatalError.split('\n').slice(0, 14);
+    lines.forEach((line, idx) => {
+      ctx.fillText(line.slice(0, 95), 24, 150 + idx * 20);
+    });
+    requestAnimationFrame(loop);
+    return;
+  }
+
+  try {
+    update(dt);
+    renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, getObjectiveTarget());
+  } catch (err) {
+    showFatalError('Render/Update Loop Error', err);
+  }
+
+  try {
+    renderMinimap(mctx, player, activeChunks);
+  } catch (_) {}
 
   requestAnimationFrame(loop);
 }
