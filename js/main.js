@@ -199,11 +199,11 @@ async function boot() {
       }
       if (typeof specialists === 'number' && specialists > convoyGarage.specialists) {
         convoyGarage.specialists = specialists;
-        showToast(`🎉 Teammate rescued a Quarry Specialist! (${specialists} NPCs)`);
+        showToast(`Teammate rescued a Quarry Specialist! (${specialists} NPCs)`);
       }
       if (launched && !convoyGarage.launched) {
         convoyGarage.launched = true;
-        showToast('🚛 IRON CONVOY LAUNCHED! Act 1 Complete!');
+        showToast('IRON CONVOY LAUNCHED! Act 1 Complete!');
       }
     }
   });
@@ -215,7 +215,7 @@ async function boot() {
     if (archModal) archModal.classList.add('hidden');
     player.started = true;
     activeChunks = getActiveChunks(player.x, player.y, 1);
-    showToast('Tap the minimap anytime to inspect or edit the 2048×2048 world!');
+    showToast('Tap the minimap anytime to inspect or edit the 2048x2048 world!');
   }
 
   window.__applyArchetype = selectArchetype;
@@ -268,7 +268,7 @@ async function boot() {
         d.state = 'open';
         openedDoors.add(d.key);
         broadcastWorldEvent({ kind: 'door', key: d.key, state: 'open' });
-        showToast('🔓 Picked lock!');
+        showToast('Picked lock!');
         return;
       }
       smashDoor(d);
@@ -313,7 +313,7 @@ async function boot() {
       d.state = 'open';
       openedDoors.add(d.key);
       broadcastWorldEvent({ kind: 'door', key: d.key, state: 'open' });
-      showToast('💥 Smashed door open!');
+      showToast('Smashed door open!');
     } else {
       showToast(`Bashed door (${Math.ceil((d.hp / d.maxHp) * 100)}% left)`);
     }
@@ -352,14 +352,14 @@ async function boot() {
       points: convoyGarage.points,
       specialists: convoyGarage.specialists
     });
-    showToast(`🚛 Loaded +${added} Convoy Supplies & earned +${added * 2} Scrap!`);
+    showToast(`Loaded +${added} Convoy Supplies & earned +${added * 2} Scrap!`);
   }
 
   function handleSpecialAction() {
     if (player.dead) return;
     if (canRescueNow && rescueEvent.active && !rescueEvent.following) {
       rescueEvent.following = true;
-      showToast(`🏃 Escorting ${rescueEvent.name} back to Rockmart Quarry Hub!`);
+      showToast(`Escorting ${rescueEvent.name} back to Rockmart Quarry Hub!`);
       return;
     }
     if (nearWorkbench) {
@@ -391,7 +391,7 @@ async function boot() {
     onSpecial: handleSpecialAction,
     onRotate: () => {
       const rot = rotateCamera();
-      showToast(`Camera: ${rot * 90}°`);
+      showToast(`Camera: ${rot * 90} deg`);
     },
     onToggleBag: toggleBag
   });
@@ -564,7 +564,7 @@ async function boot() {
           points: convoyGarage.points,
           specialists: convoyGarage.specialists
         });
-        showToast(`🎉 ${rescueEvent.name} joined Rockmart Quarry! (+1 Convoy Delivery Bonus)`);
+        showToast(`${rescueEvent.name} joined Rockmart Quarry! (+1 Convoy Delivery Bonus)`);
         spawnNextRescueFlare();
       }
     }
@@ -595,14 +595,14 @@ async function boot() {
 
     missionPctEl.textContent = `${convoyGarage.points} / ${convoyGarage.targetPoints} SUPPLIES`;
     specCountEl.textContent = `${convoyGarage.specialists} NPCs`;
-    scrapPill.textContent = `⚙️ ${player.scrap || 0} SCRAP`;
+    scrapPill.textContent = `${player.scrap || 0} SCRAP`;
 
     if (convoyGarage.points >= convoyGarage.targetPoints && !convoyGarage.launched) {
       missionSubEl.textContent = 'CONVOY READY! Return to Quarry Garage & tap LAUNCH CONVOY!';
     } else if (rescueEvent.active && rescueEvent.following) {
       missionSubEl.textContent = `Escorting ${rescueEvent.name} — lead them inside the Quarry gates!`;
     } else if (rescueEvent.active && rescueEvent.radioPingTimer > 0) {
-      missionSubEl.textContent = `📻 ${rescueEvent.name}: ${rescueEvent.callout}`;
+      missionSubEl.textContent = `${rescueEvent.name}: ${rescueEvent.callout}`;
     } else if (totalCarried > 0) {
       missionSubEl.textContent = `Hauling +${totalCarried} supplies — return to Quarry Garage!`;
     } else {
