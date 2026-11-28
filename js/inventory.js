@@ -1,454 +1,201 @@
-import { convoyGarage, campUpgrades, rescueEvent } from './map.js';
-import { lootedIds, droppedLoot } from './chunks.js';
-import { WEAPONS } from './combat.js';
+import { getTileAt, isSolidTile, droppedLoot } from './chunks.js';
 
-export const inventory = [];
-let toastTimer = null;
+export const WORLD_SIZE = 2048;
+export const QUARRY_X = 1008;
+export const QUARRY_Y = 1460;
 
-export function showToast(msg) {
-  const toastEl = document.getElementById('toast');
-  toastEl.textContent = msg;
-  toastEl.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
+export const TILE_W = 64;
+export const TILE_H = 32;
+
+export const camera = {
+  x: QUARRY_X - 1.5,
+  y: QUARRY_Y - 1.5,
+  zoom: 1.0,
+  rotation: 0
+};
+
+export function rotateCamera() {
+  camera.rotation = (camera.rotation + 1) % 4;
+  return camera.rotation;
 }
 
-export function applyArchetypeLoadout(player, arch) {
-  player.archetype = arch;
-  player.carryingCrate = null;
-  player.scrap = 2;
-  inventory.length = 0;
-
-  if (arch === 'bruiser') {
-    player.maxHp = 140;
-    player.hp = 140;
-    player.bagCapacity = 8;
-    player.equippedWeapon = 'crowbar';
-    inventory.push({
-      id: 'starter-crowbar',
-      name: 'Crowbar',
-      type: 'weapon',
-      weaponId: 'crowbar',
-      color: '#38bdf8'
-    });
-  } else if (arch === 'medic') {
-    player.maxHp = 105;
-    player.hp = 105;
-    player.bagCapacity = 8;
-    player.equippedWeapon = 'fists';
-    inventory.push(
-      { id: 'starter-med-1', name: 'Field Bandage', type: 'med', hunger: 0, hp: 45, color: '#f8fafc' },
-      { id: 'starter-med-2', name: 'Field Bandage', type: 'med', hunger: 0, hp: 45, color: '#f8fafc' }
-    );
-  } else if (arch === 'scavenger') {
-    player.maxHp = 100;
-    player.hp = 100;
-    player.bagCapacity = 10;
-    player.equippedWeapon = 'fists';
-    inventory.push({
-      id: 'starter-masterpick',
-      name: 'Master Lockpick',
-      type: 'tool',
-      toolId: 'lockpick',
-      infinite: true,
-      color: '#fbbf24'
-    });
-  } else if (arch === 'marksman') {
-    player.maxHp = 95;
-    player.hp = 95;
-    player.bagCapacity = 8;
-    player.equippedWeapon = 'pistol';
-    inventory.push({
-      id: 'starter-pistol',
-      name: '9mm Pistol',
-      type: 'weapon',
-      weaponId: 'pistol',
-      color: '#94a3b8'
-    });
-  }
-
-  renderBag(player);
+export function getQuarryCenter() {
+  return { x: QUARRY_X, y: QUARRY_Y };
 }
 
-export function initInventory(player) {
-  const bagToggle = document.getElementById('bag-toggle');
-  const bagDrawer = document.getElementById('bag-drawer');
+export const convoyGarage = {
+  x: QUARRY_X - 6,
+  y: QUARRY_Y - 4,
+  points: 0,
+  targetPoints: 20,
+  specialists: 0,
+  launched: false
+};
 
-  function toggleBag() {
-    bagDrawer.classList.toggle('open');
-    renderBag(player);
+export const quarryWorkbench = {
+  x: QUARRY_X + 4,
+  y: QUARRY_Y - 3
+};
+
+export const quarryCampfire = {
+  x: QUARRY_X + 1,
+  y: QUARRY_Y + 2
+};
+
+export const campUpgrades = {
+  armory: false,
+  medicTent: false
+};
+
+export const rescuedSpecialists = [];
+
+const RESCUE_CANDIDATES = [
+  {
+    name: 'Dr. Elena Vance',
+    role: 'Trauma Surgeon',
+    x: 1128,
+    y: 912,
+    callout: 'Pinned down near Downtown Rockmart Clinic on Marble St! Send help!'
+  },
+  {
+    name: 'Marcus Cole',
+    role: 'Diesel Mechanic',
+    x: 1095,
+    y: 1180,
+    callout: 'Trapped inside the S Marble St auto bay—zombies outside the shutter!'
+  },
+  {
+    name: 'Sgt. Maya Lin',
+    role: 'Comms Specialist',
+    x: 1140,
+    y: 895,
+    callout: 'Broadcasting from Rockmart Precinct roof—need escort to the Quarry!'
+  },
+  {
+    name: 'Owen Mercer',
+    role: 'Quarry Blaster',
+    x: 960,
+    y: 1320,
+    callout: 'Cornered by the north quarry access road—low on flares!'
   }
+];
 
-  bagToggle.addEventListener('click', toggleBag);
-  renderBag(player);
+let rescueIndex = 0;
 
-  return { toggleBag };
+export const rescueEvent = {
+  active: false,
+  following: false,
+  name: '',
+  role: '',
+  x: 1128,
+  y: 912,
+  callout: '',
+  radioPingTimer: 0
+};
+
+export function spawnNextRescueFlare() {
+  const spec = RESCUE_CANDIDATES[rescueIndex % RESCUE_CANDIDATES.length];
+  rescueIndex += 1;
+  rescueEvent.active = true;
+  rescueEvent.following = false;
+  rescueEvent.name = spec.name;
+  rescueEvent.role = spec.role;
+  rescueEvent.x = spec.x;
+  rescueEvent.y = spec.y;
+  rescueEvent.callout = spec.callout;
+  rescueEvent.radioPingTimer = 0;
 }
 
-export function hasPoliceRadio() {
-  return inventory.some((i) => i.type === 'radio' && (i.charges || 0) > 0);
+function rotateOffset(dx, dy, rot) {
+  if (rot === 1) return { rx: -dy, ry: dx };
+  if (rot === 2) return { rx: -dx, ry: -dy };
+  if (rot === 3) return { rx: dy, ry: -dx };
+  return { rx: dx, ry: dy };
 }
 
-export function scanPoliceRadio(player) {
-  const idx = inventory.findIndex((i) => i.type === 'radio' && (i.charges || 0) > 0);
-  if (idx === -1) {
-    showToast('Need a Police Radio from Rockmart Police Precinct (north on Marble St)!');
-    return false;
-  }
-  if (!rescueEvent.active || rescueEvent.following) {
-    showToast('Radio static... no active distress call on frequency.');
-    return false;
-  }
-
-  inventory[idx].charges -= 1;
-  if (inventory[idx].charges <= 0) {
-    inventory.splice(idx, 1);
-  }
-  renderBag(player);
-
-  // Tune into survivor distress call for 45 seconds!
-  rescueEvent.radioPingTimer = 45;
-  showToast(`📻 DISTRESS CALL (${rescueEvent.name}): "${rescueEvent.callout}"`);
-  return true;
+export function worldToScreen(wx, wy, camX = camera.x, camY = camera.y) {
+  const dx = wx - camX;
+  const dy = wy - camY;
+  const { rx, ry } = rotateOffset(dx, dy, camera.rotation);
+  const zoom = camera.zoom || 1;
+  const sx = (rx - ry) * (TILE_W * 0.5) * zoom + window.innerWidth * 0.5;
+  const sy = (rx + ry) * (TILE_H * 0.5) * zoom + window.innerHeight * 0.5;
+  return { x: sx, y: sy };
 }
 
-export function openCraftingBench(player) {
-  const modal = document.getElementById('craft-modal');
-  const grid = document.getElementById('craft-grid');
-  const resLabel = document.getElementById('craft-resources');
+export function screenToWorld(sx, sy, camX = camera.x, camY = camera.y) {
+  const zoom = camera.zoom || 1;
+  const nx = (sx - window.innerWidth * 0.5) / (TILE_W * 0.5 * zoom);
+  const ny = (sy - window.innerHeight * 0.5) / (TILE_H * 0.5 * zoom);
+  const rx = (nx + ny) * 0.5;
+  const ry = (ny - nx) * 0.5;
+  const invRot = (4 - (camera.rotation % 4)) % 4;
+  const { rx: dx, ry: dy } = rotateOffset(rx, ry, invRot);
+  return { x: camX + dx, y: camY + dy };
+}
 
-  const recipes = [
-    {
-      id: 'craft-bandage',
-      title: '🩹 Field Bandage (2 Scrap)',
-      sub: 'Restores +45 HP on demand',
-      cost: 2,
-      action: () => {
-        if (inventory.length >= player.bagCapacity) return showToast('Bag full!');
-        inventory.push({ id: `med-${Date.now()}`, name: 'Field Bandage', type: 'med', hp: 45, color: '#f8fafc' });
-        return true;
-      }
-    },
-    {
-      id: 'craft-mre',
-      title: '🥫 Trail MRE Pack (2 Scrap)',
-      sub: 'Restores +55% Fullness & +10 HP',
-      cost: 2,
-      action: () => {
-        if (inventory.length >= player.bagCapacity) return showToast('Bag full!');
-        inventory.push({ id: `mre-${Date.now()}`, name: 'Trail MRE Pack', type: 'food', hunger: 55, hp: 10, color: '#eab308' });
-        return true;
-      }
-    },
-    {
-      id: 'craft-radio',
-      title: '📻 Rebuilt Police Radio (4 Scrap)',
-      sub: '3 Scans • Receives survivor distress coordinates',
-      cost: 4,
-      action: () => {
-        if (inventory.length >= player.bagCapacity) return showToast('Bag full!');
-        inventory.push({ id: `rad-${Date.now()}`, name: 'Police Radio', type: 'radio', charges: 3, color: '#38bdf8' });
-        return true;
-      }
-    },
-    {
-      id: 'craft-axe',
-      title: '🪓 Forged Fire Axe (5 Scrap)',
-      sub: '58 Melee DMG • Heavy Cleave',
-      cost: 5,
-      action: () => {
-        if (inventory.length >= player.bagCapacity) return showToast('Bag full!');
-        inventory.push({ id: `axe-${Date.now()}`, name: 'Fire Axe', type: 'weapon', weaponId: 'axe', color: '#f43f5e' });
-        player.equippedWeapon = 'axe';
-        return true;
-      }
-    },
-    {
-      id: 'upg-armory',
-      title: campUpgrades.armory ? '✅ Quarry Armory (BUILT)' : '⚔️ Upgrade Armory (8 Scrap)',
-      sub: '+20% All Weapon Damage permanently',
-      cost: 8,
-      disabled: campUpgrades.armory,
-      action: () => {
-        campUpgrades.armory = true;
-        return true;
-      }
-    },
-    {
-      id: 'upg-medtent',
-      title: campUpgrades.medicTent ? '✅ Field Med Tent (BUILT)' : '🏥 Upgrade Med Tent (8 Scrap)',
-      sub: '2× Quarry Campfire healing speed & +20 Max HP',
-      cost: 8,
-      disabled: campUpgrades.medicTent,
-      action: () => {
-        campUpgrades.medicTent = true;
-        player.maxHp += 20;
-        player.hp = Math.min(player.maxHp, player.hp + 20);
+export function isDoorBlocking(tx, ty, activeChunks) {
+  if (!activeChunks) return false;
+  for (const c of activeChunks) {
+    if (!c.doors) continue;
+    for (const d of c.doors) {
+      if (d.state === 'open') continue;
+      if (Math.floor(d.x) === tx && Math.floor(d.y) === ty) {
         return true;
       }
     }
+  }
+  return false;
+}
+
+export function canWalkTo(nx, ny, radius = 0.28, activeChunks = []) {
+  if (nx < 2 || ny < 2 || nx >= WORLD_SIZE - 2 || ny >= WORLD_SIZE - 2) {
+    return false;
+  }
+
+  const offsets = [
+    [-radius, -radius],
+    [radius, -radius],
+    [-radius, radius],
+    [radius, radius],
+    [0, 0]
   ];
 
-  resLabel.textContent = `Scrap Credits: ${player.scrap || 0} ⚙️ • Rescued Specialists: ${convoyGarage.specialists}`;
-  grid.innerHTML = '';
+  for (let i = 0; i < offsets.length; i++) {
+    const px = nx + offsets[i][0];
+    const py = ny + offsets[i][1];
+    const tx = Math.floor(px);
+    const ty = Math.floor(py);
 
-  recipes.forEach((r) => {
-    const btn = document.createElement('button');
-    btn.className = 'arch-btn';
-    if (r.disabled) btn.style.opacity = '0.55';
-    btn.innerHTML = `<span class="arch-title">${r.title}</span><span class="arch-sub">${r.sub}</span>`;
-    btn.addEventListener('click', () => {
-      if (r.disabled) return;
-      if ((player.scrap || 0) < r.cost) {
-        showToast(`Need ${r.cost} Scrap Credits!`);
-        return;
-      }
-      if (r.action() === true) {
-        player.scrap -= r.cost;
-        renderBag(player);
-        showToast(`Crafted: ${r.title.replace(/\s*\(\d+ Scrap\)/, '')}`);
-        openCraftingBench(player);
-      }
-    });
-    grid.appendChild(btn);
-  });
-
-  modal.classList.add('open');
-}
-
-export function hasLockpick() {
-  return inventory.some((i) => i.type === 'tool' && i.toolId === 'lockpick');
-}
-
-export function consumeLockpick(player) {
-  const idx = inventory.findIndex((i) => i.type === 'tool' && i.toolId === 'lockpick');
-  if (idx === -1) return false;
-  if (!inventory[idx].infinite) {
-    inventory.splice(idx, 1);
-    renderBag(player);
-  }
-  return true;
-}
-
-export function renderBag(player) {
-  const cap = player.bagCapacity || 8;
-  const bagCount = document.getElementById('bag-count');
-  const bagSlotsLabel = document.getElementById('bag-slots-label');
-  const bagList = document.getElementById('bag-list');
-
-  bagCount.textContent = `${inventory.length}/${cap}`;
-  bagSlotsLabel.textContent = `${inventory.length} / ${cap} Slots`;
-  bagList.innerHTML = '';
-
-  const eqName = WEAPONS[player.equippedWeapon]?.name || 'Fists';
-  const eqBanner = document.createElement('div');
-  eqBanner.style.cssText = 'font-size:11px; color:#38bdf8; font-weight:700; padding-bottom:4px;';
-  eqBanner.textContent = `EQUIPPED: ${eqName.toUpperCase()}`;
-  bagList.appendChild(eqBanner);
-
-  if (inventory.length === 0) {
-    bagList.insertAdjacentHTML(
-      'beforeend',
-      `<div style="color:#64748b; font-size:12px; text-align:center; padding:12px 0;">Bag is empty. Head north up S Marble St to scavenge Downtown Rockmart.</div>`
-    );
-    return;
-  }
-
-  inventory.forEach((item, idx) => {
-    const row = document.createElement('div');
-    row.className = 'bag-item';
-
-    let desc = '';
-    if (item.type === 'food') desc = `+${item.hunger}% Fullness, +${item.hp}% HP`;
-    else if (item.type === 'med') desc = `+${item.hp}% Health`;
-    else if (item.type === 'radio') desc = `${item.charges} Battery Scans • Picks up survivor distress calls`;
-    else if (item.type === 'convoy') desc = `+${item.value} Convoy Supply • Load at Quarry Garage`;
-    else if (item.type === 'tool')
-      desc = item.infinite ? 'Reusable Scavenger Tool' : 'Opens locked doors silently';
-    else if (item.type === 'weapon') {
-      const w = WEAPONS[item.weaponId];
-      desc = `${w.damage} DMG • ${w.type === 'ranged' ? 'Ranged' : 'Melee'}`;
-    }
-
-    const isEquipped = item.type === 'weapon' && player.equippedWeapon === item.weaponId;
-    const canUse =
-      item.type === 'food' ||
-      item.type === 'med' ||
-      item.type === 'radio' ||
-      (item.type === 'weapon' && !isEquipped);
-    const useLabel =
-      item.type === 'med'
-        ? 'HEAL'
-        : item.type === 'radio'
-        ? 'SCAN'
-        : item.type === 'weapon'
-        ? 'EQUIP'
-        : 'EAT';
-
-    row.innerHTML = `
-      <div class="bag-item-info">
-        <span class="bag-item-name" style="${
-          item.type === 'convoy'
-            ? 'color:#22d3ee;'
-            : item.type === 'radio'
-            ? 'color:#38bdf8;'
-            : item.type === 'tool'
-            ? 'color:#fbbf24;'
-            : ''
-        }">${item.name} ${isEquipped ? '<span style="color:#38bdf8;font-size:10px;">(ACTIVE)</span>' : ''}</span>
-        <span class="bag-item-sub">${desc}</span>
-      </div>
-      <div class="bag-btns">
-        ${canUse ? `<button class="mini-btn use-btn" data-idx="${idx}">${useLabel}</button>` : ''}
-        <button class="mini-btn drop-btn" data-drop="${idx}">DROP</button>
-      </div>
-    `;
-    bagList.appendChild(row);
-  });
-
-  bagList.querySelectorAll('.use-btn').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      useBagItem(player, Number(e.currentTarget.dataset.idx));
-    });
-  });
-
-  bagList.querySelectorAll('.drop-btn').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      dropBagItem(player, Number(e.currentTarget.dataset.drop));
-    });
-  });
-}
-
-export function grabLootItem(player, item, activeChunks) {
-  if (!item || player.dead) return false;
-
-  if (item.type === 'heavy') {
-    if (player.carryingCrate) {
-      showToast('Already hauling a Heavy Supply Crate!');
+    const tile = getTileAt(tx, ty);
+    if (typeof isSolidTile === 'function') {
+      if (isSolidTile(tile, tx, ty)) return false;
+    } else if (tile === 1 || tile === 2 || tile === 5) {
       return false;
     }
-    removeFromWorld(item, activeChunks);
-    player.carryingCrate = item;
-    showToast(`📦 Hauling ${item.name}! (+${item.value} Convoy pts)`);
-    return true;
+
+    if (isDoorBlocking(tx, ty, activeChunks)) {
+      return false;
+    }
   }
 
-  const cap = player.bagCapacity || 8;
-  if (inventory.length >= cap) {
-    showToast('Backpack is full!');
-    return false;
-  }
-
-  inventory.push(item);
-  removeFromWorld(item, activeChunks);
-
-  if (item.type === 'radio') {
-    showToast('📻 Picked up Police Radio! Tap SCAN in your bag to receive distress calls.');
-  } else if (item.type === 'convoy') {
-    showToast(`🚛 Stashed ${item.name} (+${item.value} Convoy)!`);
-  } else if (item.type === 'weapon' && player.equippedWeapon === 'fists') {
-    player.equippedWeapon = item.weaponId;
-    showToast(`Equipped ${item.name}`);
-  } else {
-    showToast(`Stashed ${item.name}`);
-  }
-
-  renderBag(player);
   return true;
 }
 
-export function dropHeavyCrate(player) {
-  if (!player.carryingCrate) return false;
-  const crate = player.carryingCrate;
-  player.carryingCrate = null;
-  droppedLoot.push({
-    ...crate,
-    x: player.x + (Math.random() - 0.5) * 0.4,
-    y: player.y + (Math.random() - 0.5) * 0.4
-  });
-  showToast(`Dropped ${crate.name}`);
-  return true;
-}
-
-function removeFromWorld(item, activeChunks) {
-  const dIdx = droppedLoot.indexOf(item);
-  if (dIdx !== -1) {
-    droppedLoot.splice(dIdx, 1);
-  } else {
-    lootedIds.add(item.id);
-    for (const c of activeChunks) {
-      const idx = c.loot.indexOf(item);
-      if (idx !== -1) {
-        c.loot.splice(idx, 1);
-        break;
+export function getNearbyLootList(activeChunks = []) {
+  const list = [];
+  if (Array.isArray(droppedLoot)) {
+    for (let i = 0; i < droppedLoot.length; i++) {
+      list.push(droppedLoot[i]);
+    }
+  }
+  for (let i = 0; i < activeChunks.length; i++) {
+    const chunk = activeChunks[i];
+    if (chunk && Array.isArray(chunk.loot)) {
+      for (let j = 0; j < chunk.loot.length; j++) {
+        list.push(chunk.loot[j]);
       }
     }
   }
-}
-
-export function deliverConvoySupplies(player) {
-  let addedPoints = 0;
-
-  if (player.carryingCrate) {
-    addedPoints += player.carryingCrate.value || 4;
-    player.carryingCrate = null;
-  }
-
-  for (let i = inventory.length - 1; i >= 0; i--) {
-    if (inventory[i].type === 'convoy') {
-      addedPoints += inventory[i].value || 1;
-      inventory.splice(i, 1);
-    }
-  }
-
-  if (addedPoints > 0) {
-    const engineerBonus = convoyGarage.specialists > 0 ? 1 : 0;
-    const totalAdded = addedPoints + engineerBonus;
-    convoyGarage.points = Math.min(convoyGarage.targetPoints, convoyGarage.points + totalAdded);
-    player.scrap = (player.scrap || 0) + totalAdded * 2;
-    renderBag(player);
-    return totalAdded;
-  }
-  return 0;
-}
-
-function useBagItem(player, idx) {
-  const item = inventory[idx];
-  if (!item || player.dead) return;
-
-  if (item.type === 'radio') {
-    scanPoliceRadio(player);
-    return;
-  }
-
-  if (item.type === 'weapon') {
-    player.equippedWeapon = item.weaponId;
-    renderBag(player);
-    showToast(`Equipped ${item.name}`);
-    return;
-  }
-
-  if (item.hunger) player.hunger = Math.min(player.maxHunger, player.hunger + item.hunger);
-  if (item.hp) player.hp = Math.min(player.maxHp, player.hp + item.hp);
-  inventory.splice(idx, 1);
-  renderBag(player);
-  showToast(`Used ${item.name}`);
-}
-
-function dropBagItem(player, idx) {
-  const item = inventory[idx];
-  if (!item || player.dead) return;
-
-  if (item.type === 'weapon' && player.equippedWeapon === item.weaponId) {
-    player.equippedWeapon = 'fists';
-  }
-
-  droppedLoot.push({
-    ...item,
-    x: player.x + (Math.random() - 0.5) * 0.4,
-    y: player.y + (Math.random() - 0.5) * 0.4
-  });
-  inventory.splice(idx, 1);
-  renderBag(player);
-  showToast(`Dropped ${item.name}`);
+  return list;
 }
