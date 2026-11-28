@@ -553,4 +553,179 @@ async function boot() {
       if (isInsideQuarryHub(rescueEvent.x, rescueEvent.y)) {
         const qc = getQuarryCenter();
         convoyGarage.specialists += 1;
-        const slotOffset = rescued
+        const slotOffset = rescuedSpecialists.length * 1.8;
+        rescuedSpecialists.push({
+          name: rescueEvent.name,
+          x: qc.x - 8 + (slotOffset % 8),
+          y: qc.y - 5 + Math.floor(slotOffset / 8) * 1.8
+        });
+        broadcastWorldEvent({
+          kind: 'convoy',
+          points: convoyGarage.points,
+          specialists: convoyGarage.specialists
+        });
+        showToast(`🎉 ${rescueEvent.name} joined Rockmart Quarry! (+1 Convoy Delivery Bonus)`);
+        spawnNextRescueFlare();
+      }
+    }
+
+    updateCombat(dt, player, activeChunks);
+    broadcastPlayerState(player);
+
+    if (player.hp <= 0) {
+      player.dead = true;
+      if (player.carryingCrate) dropHeavyCrate(player);
+      gameOverEl.querySelector('h1').style.color = '#ef4444';
+      gameOverEl.querySelector('h1').textContent = player.hunger === 0 ? 'YOU STARVED' : 'YOU DIED';
+      gameOverEl.querySelector('p').textContent =
+        player.hunger === 0
+          ? 'Eat stored rations from your backpack before fullness hits 0%.'
+          : 'Return to the Quarry Campfire to heal up between town runs.';
+      gameOverEl.querySelector('button').textContent = 'Respawn at Quarry';
+      gameOverEl.querySelector('button').onclick = () => location.reload();
+      gameOverEl.classList.add('show');
+      return;
+    }
+
+    const bagPoints = inventory
+      .filter((i) => i.type === 'convoy')
+      .reduce((sum, i) => sum + (i.value || 1), 0);
+    const cratePoints = player.carryingCrate ? player.carryingCrate.value || 4 : 0;
+    const totalCarried = bagPoints + cratePoints;
+
+    missionPctEl.textContent = `${convoyGarage.points} / ${convoyGarage.targetPoints} SUPPLIES`;
+    specCountEl.textContent = `${convoyGarage.specialists} NPCs`;
+    scrapPill.textContent = `⚙️ ${player.scrap || 0} SCRAP`;
+
+    if (convoyGarage.points >= convoyGarage.targetPoints && !convoyGarage.launched) {
+      missionSubEl.textContent = 'CONVOY READY! Return to Quarry Garage & tap LAUNCH CONVOY!';
+    } else if (rescueEvent.active && rescueEvent.following) {
+      missionSubEl.textContent = `Escorting ${rescueEvent.name} — lead them inside the Quarry gates!`;
+    } else if (rescueEvent.active && rescueEvent.radioPingTimer > 0) {
+      missionSubEl.textContent = `📻 ${rescueEvent.name}: ${rescueEvent.callout}`;
+    } else if (totalCarried > 0) {
+      missionSubEl.textContent = `Hauling +${totalCarried} supplies — return to Quarry Garage!`;
+    } else {
+      missionSubEl.textContent = 'Search Downtown (1125, 916) for Police Radios or scavenge supplies';
+    }
+    missionFillEl.style.width = `${(convoyGarage.points / convoyGarage.targetPoints) * 100}%`;
+
+    canRescueNow =
+      rescueEvent.active &&
+      !rescueEvent.following &&
+      Math.hypot(rescueEvent.x - player.x, rescueEvent.y - player.y) < 1.8;
+
+    nearWorkbench =
+      Math.hypot(quarryWorkbench.x - player.x, quarryWorkbench.y - player.y) < 2.2;
+
+    if (canRescueNow) {
+      specialBtn.innerHTML = 'RESCUE<br/>NPC';
+      specialBtn.classList.add('visible');
+    } else if (nearWorkbench) {
+      specialBtn.innerHTML = 'CRAFT<br/>BENCH';
+      specialBtn.classList.add('visible');
+    } else if (player.carryingCrate) {
+      specialBtn.innerHTML = 'DROP<br/>CRATE';
+      specialBtn.classList.add('visible');
+    } else if (hasPoliceRadio() && rescueEvent.active && !rescueEvent.following) {
+      specialBtn.innerHTML = 'SCAN<br/>RADIO';
+      specialBtn.classList.add('visible');
+    } else {
+      specialBtn.classList.remove('visible');
+    }
+
+    nearbyDoor = null;
+    let bestDoorDist = 1.45;
+    for (const c of activeChunks) {
+      for (const d of c.doors) {
+        const mx = d.orient === 'H' ? d.x + 0.5 : d.x;
+        const my = d.orient === 'H' ? d.y : d.y + 0.5;
+        const dist = Math.hypot(mx - player.x, my - player.y);
+        if (dist < bestDoorDist) {
+          bestDoorDist = dist;
+          nearbyDoor = d;
+        }
+      }
+    }
+
+    if (nearbyDoor) {
+      let label = 'OPEN<br/>DOOR';
+      if (nearbyDoor.state === 'open') label = 'CLOSE<br/>DOOR';
+      else if (nearbyDoor.state === 'locked') {
+        label = hasLockpick() ? 'PICK<br/>LOCK' : 'BASH<br/>DOOR';
+      } else if (nearbyDoor.state === 'barricaded') {
+        label = 'SMASH<br/>BOARDS';
+      }
+      doorBtn.innerHTML = label;
+      doorBtn.classList.add('visible');
+    } else {
+      doorBtn.classList.remove('visible');
+    }
+
+    const distToGarage = Math.hypot(convoyGarage.x - player.x, convoyGarage.y - player.y);
+    if (distToGarage <= 2.4 && convoyGarage.points >= convoyGarage.targetPoints && !convoyGarage.launched) {
+      repairBtn.innerHTML = 'LAUNCH<br/>CONVOY';
+      repairBtn.classList.add('visible');
+    } else if (distToGarage <= 2.4 && totalCarried > 0) {
+      repairBtn.innerHTML = 'LOAD<br/>CONVOY';
+      repairBtn.classList.add('visible');
+    } else {
+      repairBtn.classList.remove('visible');
+    }
+
+    nearbyLoot = null;
+    let bestLootDist = 1.15;
+    for (const item of getNearbyLootList(activeChunks)) {
+      const d = Math.hypot(item.x - player.x, item.y - player.y);
+      if (d < bestLootDist) {
+        bestLootDist = d;
+        nearbyLoot = item;
+      }
+    }
+
+    if (nearbyLoot) {
+      grabBtn.innerHTML = `GRAB<br/><span style="font-size:10px;font-weight:500;">${nearbyLoot.name}</span>`;
+      grabBtn.classList.add('visible');
+    } else {
+      grabBtn.classList.remove('visible');
+    }
+
+    const zone = getZoneInfo(player.x, player.y);
+    hpFill.style.width = `${(player.hp / player.maxHp) * 100}%`;
+    stamFill.style.width = `${player.stamina}%`;
+    stamFill.style.background = player.exhausted ? '#94a3b8' : '#38bdf8';
+    foodFill.style.width = `${player.hunger}%`;
+    foodFill.style.background = player.hunger < 25 ? '#ef4444' : '#f59e0b';
+
+    hpVal.textContent = `${Math.ceil(player.hp)}/${player.maxHp}`;
+    stamVal.textContent = `${Math.ceil(player.stamina)}%`;
+    foodVal.textContent = `${Math.ceil(player.hunger)}%`;
+    coordsEl.style.color = zone.color;
+    coordsEl.textContent = `${zone.name} • ${Math.floor(player.x)},${Math.floor(player.y)}`;
+  }
+
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min((now - lastTime) / 1000, 0.1);
+    lastTime = now;
+
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    try {
+      update(dt);
+      renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, getObjectiveTarget());
+      renderMinimap(mctx, player, activeChunks);
+    } catch (err) {
+      drawScreenMessage('RUNTIME LOOP ERROR', err && err.stack ? err.stack : err);
+      return;
+    }
+
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+}
+
+boot().catch((err) => {
+  drawScreenMessage('BOOT ERROR', err && err.stack ? err.stack : err);
+});
