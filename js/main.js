@@ -717,6 +717,16 @@ function loop(now) {
     renderMinimap(mctx, player, activeChunks);
   } catch (_) {}
 
+  // Live canvas heartbeat readout so we can see loop & chunk state immediately
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(
+    `FRAME ${frameCount} | STARTED ${player.started} | CHUNKS ${activeChunks.length} | POS ${player.x.toFixed(1)},${player.y.toFixed(1)}`,
+    window.innerWidth / 2,
+    window.innerHeight - 24
+  );
+
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
