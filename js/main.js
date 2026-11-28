@@ -78,6 +78,7 @@ const missionFillEl = document.getElementById('mission-fill');
 const gameOverEl = document.getElementById('gameover');
 
 let fatalError = null;
+let frameCount = 0;
 
 function showFatalError(label, err) {
   const msg = err && err.stack ? err.stack : String(err && err.message ? err.message : err);
@@ -94,9 +95,10 @@ window.addEventListener('unhandledrejection', (e) => {
 });
 
 function resize() {
-  canvas.width = window.innerWidth * devicePixelRatio;
-  canvas.height = window.innerHeight * devicePixelRatio;
-  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+  canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -192,6 +194,7 @@ function selectArchetype(arch) {
   archBadge.textContent = arch.toUpperCase();
   if (archModal) archModal.classList.add('hidden');
   player.started = true;
+  activeChunks = getActiveChunks(player.x, player.y, 1);
   showToast('Tap the minimap anytime to inspect or edit the 2048×2048 world!');
 }
 
@@ -683,18 +686,21 @@ function update(dt) {
 
 let lastTime = performance.now();
 function loop(now) {
+  frameCount += 1;
   const dt = Math.min((now - lastTime) / 1000, 0.1);
   lastTime = now;
 
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
   if (fatalError) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#090d14';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
     ctx.fillStyle = '#f87171';
-    ctx.font = 'bold 14px monospace';
+    ctx.font = 'bold 13px monospace';
     const lines = fatalError.split('\n').slice(0, 14);
     lines.forEach((line, idx) => {
-      ctx.fillText(line.slice(0, 95), 24, 150 + idx * 20);
+      ctx.fillText(line.slice(0, 95), 24, 150 + idx * 18);
     });
     requestAnimationFrame(loop);
     return;
