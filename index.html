@@ -41,6 +41,7 @@
       touch-action: none;
     }
 
+    /* Top HUD */
     #hud-top {
       position: fixed;
       top: max(10px, env(safe-area-inset-top));
@@ -169,6 +170,7 @@
       color: #e0f2fe;
     }
 
+    /* Minimap */
     #minimap-wrap {
       position: fixed;
       top: calc(max(10px, env(safe-area-inset-top)) + 98px);
@@ -189,6 +191,7 @@
       display: block;
     }
 
+    /* Action Buttons (Right Thumb Cluster) */
     #action-cluster {
       position: fixed;
       right: max(16px, env(safe-area-inset-right));
@@ -261,6 +264,7 @@
       background: rgba(131, 24, 67, 0.92);
     }
 
+    /* Modals (Archetype, Backpack, Crafting, Game Over) */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -362,6 +366,7 @@
       cursor: pointer;
     }
 
+    /* Toast Notification */
     #toast {
       position: fixed;
       bottom: calc(max(18px, env(safe-area-inset-bottom)) + 150px);
@@ -419,6 +424,7 @@
 <body>
   <canvas id="game"></canvas>
 
+  <!-- Top HUD -->
   <div id="hud-top">
     <div id="vitals-card" class="hud-card">
       <div class="vital-row">
@@ -470,10 +476,12 @@
     </div>
   </div>
 
+  <!-- Minimap (Tap to open World Atlas & Editor) -->
   <div id="minimap-wrap">
     <canvas id="minimap" width="136" height="136"></canvas>
   </div>
 
+  <!-- Right-Hand Action Buttons -->
   <div id="action-cluster">
     <div class="action-row">
       <button id="special-btn" class="circle-btn">SCAN<br />RADIO</button>
@@ -486,6 +494,7 @@
     </div>
   </div>
 
+  <!-- Archetype Selection Modal -->
   <div id="archetype-modal" class="modal-backdrop">
     <div class="modal-card">
       <div style="font-size:17px;font-weight:900;color:#38bdf8;letter-spacing:0.4px;">
@@ -539,10 +548,12 @@
     </div>
   </div>
 
+  <!-- Backpack Modal -->
   <div id="bag-modal" class="modal-backdrop">
     <div class="modal-card" id="bag-list"></div>
   </div>
 
+  <!-- Quarry Workbench Crafting Modal -->
   <div id="craft-modal" class="modal-backdrop">
     <div class="modal-card">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #334155;">
@@ -553,6 +564,7 @@
     </div>
   </div>
 
+  <!-- Game Over / Act Complete Modal -->
   <div id="gameover" class="modal-backdrop">
     <div class="modal-card" style="text-align:center;">
       <h1 style="margin:0 0 8px 0;font-size:22px;color:#ef4444;">YOU DIED</h1>
@@ -599,6 +611,6 @@
       }
     })();
   </script>
-  <script type="module" src="./js/main.js?v=20261128b"></script>
+  <script type="module" src="./js/main.js?v=20261128d"></script>
 </body>
 </html>
