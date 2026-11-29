@@ -25,6 +25,8 @@ const missionSubEl = document.getElementById('mission-sub');
 const missionFillEl = document.getElementById('mission-fill');
 const gameOverEl = document.getElementById('gameover');
 
+const MODULE_VER = '20261128b';
+
 function showLoopError(label, err) {
   const dpr = window.devicePixelRatio || 1;
   canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
@@ -46,14 +48,15 @@ function showLoopError(label, err) {
 }
 
 async function runIsoWalk() {
-  const mapMod = await import('./map.js');
-  const chunksMod = await import('./chunks.js');
-  const editorMod = await import('./editor.js');
-  const inputMod = await import('./input.js');
-  const invMod = await import('./inventory.js');
-  const combatMod = await import('./combat.js');
-  const renderMod = await import('./render.js');
-  const netMod = await import('./net.js');
+  const q = `?v=${MODULE_VER}`;
+  const mapMod = await import(`./map.js${q}`);
+  const chunksMod = await import(`./chunks.js${q}`);
+  const editorMod = await import(`./editor.js${q}`);
+  const inputMod = await import(`./input.js${q}`);
+  const invMod = await import(`./inventory.js${q}`);
+  const combatMod = await import(`./combat.js${q}`);
+  const renderMod = await import(`./render.js${q}`);
+  const netMod = await import(`./net.js${q}`);
 
   function handleResize() {
     const dpr = window.devicePixelRatio || 1;
