@@ -50,7 +50,8 @@ export const quarryWorkbench = {
 // pulls implanted players toward assimilation.
 export const act2 = {
   started: false,
-  campReached: false
+  campReached: false,
+  complete: false
 };
 
 export const corridorCamp = {
@@ -70,7 +71,7 @@ export const JAM_HOLD_RANGE = 14;
 export const JAM_DURATION = 40;
 export const JAM_WAVE_INTERVAL = 9;
 export const syncTowers = [
-  { id: 'eastbrook', name: 'Eastbrook Relay', x: 1610, y: 790, down: false },
+  { id: 'eastbrook', name: 'Eastbrook Relay', x: 1566, y: 1486, down: false },
   { id: 'cedar', name: 'Cedar Valley Relay', x: 640, y: 1480, down: false },
   { id: 'corridor', name: 'US-278 Relay', x: 1500, y: 520, down: false }
 ];

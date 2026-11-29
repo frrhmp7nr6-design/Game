@@ -171,7 +171,7 @@ export function initMapEditor(player, onWorldMutated) {
             const dist = getDistrictAt(wx, wy);
             if (dist === 'downtown') {
               r = 45; g = 55; b = 72;
-            } else if (dist === 'suburb_west' || dist === 'suburb_east') {
+            } else if (dist.startsWith('suburb')) {
               r = 36; g = 56; b = 48;
             } else if (dist === 'wilderness') {
               r = 20; g = 35; b = 25;

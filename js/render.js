@@ -26,7 +26,8 @@ import {
   classifyRoad,
   isInsideQuarryHub,
   isCreekTile,
-  getDistrictAt
+  getDistrictAt,
+  GAS_STATION
 } from './chunks.js';
 import {
   drawIsoBox,
@@ -47,6 +48,7 @@ import {
 import { fxList } from './combat.js';
 import { sticks, MAX_STICK_R } from './input.js';
 import { remotePlayers } from './net.js';
+import { CLINIC } from './chunks.js';
 
 function getBldgWalls(b) {
   if (b.edgeWalls) return b.edgeWalls;
@@ -207,6 +209,46 @@ function drawEnvProp(ctx, prop, camX, camY) {
       right: '#991b1b',
       top: '#ef4444'
     });
+  } else if (prop.kind === 'pump') {
+    drawIsoBox(ctx, prop.x - 0.25, prop.y - 0.2, prop.x + 0.25, prop.y + 0.2, 0, 20, camX, camY, {
+      left: '#dc2626',
+      right: '#7f1d1d',
+      top: '#e2e8f0'
+    });
+    drawIsoBox(ctx, prop.x - 0.18, prop.y - 0.21, prop.x + 0.18, prop.y + 0.21, 11, 6, camX, camY, {
+      left: '#0f172a',
+      right: '#1e293b',
+      top: '#334155'
+    });
+  } else if (prop.kind === 'canopy') {
+    // Pillars, then a see-through roof so players stay visible underneath.
+    for (const [px, py] of [[prop.x1, prop.y1], [prop.x2, prop.y1], [prop.x1, prop.y2], [prop.x2, prop.y2]]) {
+      drawIsoBox(ctx, px - 0.12, py - 0.12, px + 0.12, py + 0.12, 0, 34, camX, camY, {
+        left: '#cbd5e1',
+        right: '#94a3b8',
+        top: '#e2e8f0'
+      });
+    }
+    drawIsoBox(ctx, prop.x1 - 0.3, prop.y1 - 0.3, prop.x2 + 0.3, prop.y2 + 0.3, 34, 5, camX, camY, {
+      left: '#dc2626',
+      right: '#b91c1c',
+      top: '#f8fafc'
+    }, 0.45);
+  } else if (prop.kind === 'gas_sign') {
+    const pos = worldToScreen(prop.x, prop.y, camX, camY);
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(pos.x, pos.y);
+    ctx.lineTo(pos.x, pos.y - 44);
+    ctx.stroke();
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(pos.x - 16, pos.y - 66, 32, 22);
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 8px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('GAS', pos.x, pos.y - 57);
+    ctx.fillText('N GO', pos.x, pos.y - 48);
   }
 }
 
@@ -444,6 +486,25 @@ function drawZombie(ctx, z, camX, camY) {
     ctx.font = 'bold 9px monospace';
     ctx.textAlign = 'center';
     ctx.fillText('TARGET', pos.x, pos.y - 36 * s + bob);
+  }
+
+  if (z.title) {
+    ctx.fillStyle = '#e879f9';
+    ctx.font = 'bold 11px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(z.title, pos.x, pos.y - 58 * s + bob);
+  }
+  if (z.meetingWarn > 0) {
+    // Mandatory meeting wind-up: a pulsing ring the size of its 7-tile reach.
+    const t = 1 - z.meetingWarn / 1.5;
+    ctx.strokeStyle = 'rgba(250, 204, 21, ' + (0.4 + 0.4 * t) + ')';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(pos.x, pos.y, 7 * 32 * t + 10, 7 * 16 * t + 5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 10px -apple-system, sans-serif';
+    ctx.fillText('📅 MANDATORY MEETING', pos.x, pos.y - 70 * s + bob);
   }
 
   if (z.hp < z.maxHp) {
@@ -1028,7 +1089,7 @@ export function renderMinimap(mctx, player) {
         const dist = getDistrictAt(wx, wy);
         if (dist === 'downtown') {
           mctx.fillStyle = '#263244';
-        } else if (dist === 'suburb_west' || dist === 'suburb_east') {
+        } else if (dist.startsWith('suburb')) {
           mctx.fillStyle = '#1b2e26';
         } else {
           mctx.fillStyle = '#13221a';
@@ -1057,6 +1118,9 @@ export function renderMinimap(mctx, player) {
   mctx.arc((1125 - startX) * scale, (916 - startY) * scale, 2.5, 0, Math.PI * 2);
   mctx.fill();
 
+  mctx.fillStyle = '#facc15';
+  mctx.fillRect((GAS_STATION.x - startX) * scale - 2, (GAS_STATION.y - startY) * scale - 2, 4, 4);
+
   for (const wb of [quarryWorkbench, corridorCamp.bench]) {
     if (!wb.built) continue;
     mctx.fillStyle = '#fbbf24';
@@ -1068,6 +1132,10 @@ export function renderMinimap(mctx, player) {
     mctx.beginPath();
     mctx.arc((corridorCamp.x - startX) * scale, (corridorCamp.y - startY) * scale, 3, 0, Math.PI * 2);
     mctx.fill();
+    if (!act2.complete) {
+      mctx.fillStyle = '#a855f7';
+      mctx.fillRect((CLINIC.x - startX) * scale - 3, (CLINIC.y - startY) * scale - 3, 6, 6);
+    }
     for (const t of syncTowers) {
       mctx.fillStyle = t.down ? '#71717a' : '#ef4444';
       mctx.beginPath();

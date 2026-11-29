@@ -69,6 +69,45 @@ export function isCreekTile(wx, wy) {
   return Math.abs(wx - riverX) <= 3.6;
 }
 
+// One town sits along each road out of the Quarry: Downtown up Marble Ave to
+// the north, Oakridge on the west road, Eastbrook on the east road and Aragon
+// down Hutchins Rd to the south. Each town is a box with a grid of streets.
+export const TOWNS = [
+  {
+    district: 'suburb_west', name: 'Oakridge', ring: 1,
+    x1: 260, x2: 620, y1: 1340, y2: 1600,
+    avenues: [1390, 1530], streets: [300, 380, 460, 600], sidewalkStreets: [300, 380, 460, 540, 600]
+  },
+  {
+    district: 'suburb_east', name: 'Eastbrook', ring: 2,
+    x1: 1480, x2: 1840, y1: 1360, y2: 1600,
+    avenues: [1400, 1530], streets: [1520, 1600, 1740, 1800], sidewalkStreets: [1520, 1600, 1740, 1800]
+  },
+  {
+    district: 'suburb_south', name: 'Aragon', ring: 1,
+    x1: 990, x2: 1250, y1: 1660, y2: 1940,
+    avenues: [1700, 1790, 1880], streets: [1040, 1210], sidewalkStreets: [1040, 1210]
+  }
+];
+
+function townAt(wx, wy) {
+  for (const t of TOWNS) {
+    if (wx >= t.x1 && wx <= t.x2 && wy >= t.y1 && wy <= t.y2) return t;
+  }
+  return null;
+}
+
+// The west and east roads leave the Quarry through their own gates and run
+// straight out for a stretch before they start to wander.
+function sideRoadY(wx) {
+  const away = Math.abs(wx - QUARRY_X);
+  const fade = Math.max(0, Math.min(1, (away - 60) / 120));
+  return QUARRY_Y + Math.sin((wx - QUARRY_X) * 0.011) * 20 * fade;
+}
+
+// Gas-N-Go on Marble Ave, about a third of the way from the Quarry to Downtown.
+export const GAS_STATION = { x: 1017, y: 1262, cx: 31, cy: 39 };
+
 export function classifyRoad(wx, wy) {
   const i20Y = 230 + Math.sin(wx * 0.0025) * 14;
   const dyI20 = wy - i20Y;
@@ -104,7 +143,7 @@ export function classifyRoad(wx, wy) {
     return { tile: 3, kind: 'avenue' };
   }
 
-  if (wy >= 515 && wy <= 1120 && Math.abs(wx - 540) <= 1.8) {
+  if (wy >= 515 && wy <= 1600 && Math.abs(wx - 540) <= 1.8) {
     return { tile: 3, kind: 'avenue' };
   }
 
@@ -118,24 +157,19 @@ export function classifyRoad(wx, wy) {
     }
   }
 
-  const inWestSuburb = wx >= 340 && wx <= 720 && wy >= 620 && wy <= 1060;
-  if (inWestSuburb) {
-    for (const ay of [660, 760, 860, 960, 1040]) {
+  const town = townAt(wx, wy);
+  if (town) {
+    for (const ay of town.avenues) {
       if (Math.abs(wy - ay) <= 1.5) return { tile: 3, kind: 'street' };
     }
-    for (const sx of [380, 460, 620, 700]) {
+    for (const sx of town.streets) {
       if (Math.abs(wx - sx) <= 1.4) return { tile: 3, kind: 'street' };
     }
   }
 
-  const inEastSuburb = wx >= 1420 && wx <= 1800 && wy >= 580 && wy <= 1000;
-  if (inEastSuburb) {
-    for (const ay of [630, 740, 850, 960]) {
-      if (Math.abs(wy - ay) <= 1.5) return { tile: 3, kind: 'street' };
-    }
-    for (const sx of [1460, 1580, 1700, 1780]) {
-      if (Math.abs(wx - sx) <= 1.4) return { tile: 3, kind: 'street' };
-    }
+  // West and east roads out of the Quarry.
+  if ((wx >= 16 && wx <= QUARRY_X - 20) || (wx >= QUARRY_X + 20 && wx <= MAP_SIZE - 16)) {
+    if (Math.abs(wy - sideRoadY(wx)) <= 1.9) return { tile: 3, kind: 'avenue' };
   }
 
   if (wx < 1020 && wy > 980) {
@@ -151,7 +185,7 @@ export function classifyRoad(wx, wy) {
     if (Math.abs(wy - southCountyY) <= 1.5) return { tile: 3, kind: 'rural' };
   }
 
-  if (wy > 1350 && wx < 920) {
+  if (wy > 1350 && wx < 920 && wx > 640) {
     const dirtY = 1560 + Math.sin(wx * 0.018) * 42;
     if (Math.abs(wy - dirtY) <= 1.2) return { tile: 5, kind: 'dirt' };
   }
@@ -173,21 +207,14 @@ export function classifyRoad(wx, wy) {
     }
     if (Math.abs(wx - 1140) <= 3.7) return { tile: 1, kind: 'sidewalk' };
   }
-  if (inWestSuburb) {
-    for (const ay of [660, 760, 860, 960, 1040]) {
+  if (town) {
+    for (const ay of town.avenues) {
       if (Math.abs(wy - ay) <= 2.4) return { tile: 1, kind: 'sidewalk' };
     }
-    for (const sx of [380, 460, 540, 620, 700]) {
+    for (const sx of town.sidewalkStreets) {
       if (Math.abs(wx - sx) <= 2.3) return { tile: 1, kind: 'sidewalk' };
     }
-  }
-  if (inEastSuburb) {
-    for (const ay of [630, 740, 850, 960]) {
-      if (Math.abs(wy - ay) <= 2.4) return { tile: 1, kind: 'sidewalk' };
-    }
-    for (const sx of [1460, 1580, 1700, 1780]) {
-      if (Math.abs(wx - sx) <= 2.3) return { tile: 1, kind: 'sidewalk' };
-    }
+    if (Math.abs(wy - sideRoadY(wx)) <= 2.8) return { tile: 1, kind: 'sidewalk' };
   }
 
   return { tile: 0, kind: 'none' };
@@ -205,8 +232,8 @@ export function getDistrictAt(wx, wy) {
   if (wx < 12 || wy < 12 || wx >= MAP_SIZE - 12 || wy >= MAP_SIZE - 12) return 'wall';
   if (isInsideQuarryHub(wx, wy)) return 'quarry';
   if (wx >= 760 && wx <= 1260 && wy >= 580 && wy <= 1060) return 'downtown';
-  if (wx >= 340 && wx <= 720 && wy >= 620 && wy <= 1060) return 'suburb_west';
-  if (wx >= 1420 && wx <= 1800 && wy >= 580 && wy <= 1000) return 'suburb_east';
+  const town = townAt(wx, wy);
+  if (town) return town.district;
   if (wy >= 470 && wy <= 575 && wx >= 420 && wx <= 1760) return 'highway_strip';
   if (Math.hypot(wx - QUARRY_X, wy - QUARRY_Y) <= 760) return 'rural';
   return 'wilderness';
@@ -217,8 +244,13 @@ export function getZoneInfo(wx, wy) {
   if (district === 'wall') return { ring: 4, name: 'Perimeter Quarantine Wall', color: '#94a3b8' };
   if (district === 'quarry') return { ring: 0, name: 'Rockmart Quarry Safe Hub', color: '#4ade80' };
   if (district === 'downtown') return { ring: 1, name: 'Downtown Rockmart', color: '#38bdf8' };
-  if (district === 'suburb_west') return { ring: 1, name: 'Oakridge Suburbs', color: '#38bdf8' };
-  if (district === 'suburb_east') return { ring: 2, name: 'Eastbrook Suburbs', color: '#f59e0b' };
+  if (district.startsWith('suburb')) {
+    const town = townAt(wx, wy);
+    return { ring: town.ring, name: town.name, color: town.ring === 1 ? '#38bdf8' : '#f59e0b' };
+  }
+  if (Math.abs(wx - GAS_STATION.x) <= 14 && Math.abs(wy - GAS_STATION.y) <= 14) {
+    return { ring: 2, name: 'Gas-N-Go (Marble Ave)', color: '#facc15' };
+  }
   if (district === 'highway_strip') return { ring: 2, name: 'US-278 Commercial Corridor', color: '#f59e0b' };
   if (district === 'rural') return { ring: 2, name: 'Cedar Valley Farmlands', color: '#f59e0b' };
   return { ring: 3, name: 'Outer Pine Quarantine', color: '#ef4444' };
@@ -300,7 +332,7 @@ function populateEnvironmentProps(chunk, district) {
       ? 24
       : district === 'rural'
       ? 16
-      : district === 'suburb_west' || district === 'suburb_east'
+      : district.startsWith('suburb')
       ? 9
       : district === 'quarry'
       ? 3
@@ -463,6 +495,65 @@ function generateChunk(cx, cy) {
     });
   }
 
+  // Gas-N-Go on Marble Ave: a rest stop between the Quarry and Downtown.
+  if (cx === GAS_STATION.cx && cy === GAS_STATION.cy) {
+    // Concrete forecourt between the road and the store.
+    const lotX1 = 1010, lotX2 = 1022, lotY1 = 1249, lotY2 = 1258;
+    for (let y = lotY1; y <= lotY2; y++) {
+      for (let x = lotX1; x <= lotX2; x++) {
+        const idx = (y - baseY) * CHUNK_SIZE + (x - baseX);
+        tiles[idx] = 1;
+        roadKinds[idx] = 'none';
+      }
+    }
+
+    stampThinWallBuilding(chunk, {
+      id: 'gas-n-go',
+      name: 'Gas-N-Go',
+      category: 'commercial',
+      rooms: [
+        { name: 'Sales Floor', type: 'retail', x1: 1012, y1: 1260, x2: 1021, y2: 1266 },
+        { name: 'Stockroom', type: 'garage', x1: 1012, y1: 1267, x2: 1021, y2: 1270 }
+      ],
+      doorSpecs: [
+        { x: 1016, y: 1260, side: 'N', state: 'unlocked', interior: false },
+        { x: 1018, y: 1267, side: 'N', state: 'unlocked', interior: true }
+      ],
+      seed: 0.61
+    });
+
+    addChunkLoot(chunk, 'gas-snacks-1', 1013.5, 1262.5, {
+      name: 'Gas Station Snacks', type: 'food', hunger: 30, hp: 4, color: '#f97316'
+    });
+    addChunkLoot(chunk, 'gas-snacks-2', 1019.5, 1262.5, {
+      name: 'Energy Drink', type: 'food', hunger: 15, hp: 6, color: '#a3e635'
+    });
+    addChunkLoot(chunk, 'gas-bandage', 1015.5, 1265.5, {
+      name: 'Bandage', type: 'med', hunger: 0, hp: 40, color: '#f8fafc'
+    });
+    addChunkLoot(chunk, 'gas-scrap', 1014.5, 1269.5, {
+      name: 'Scrap Plating', type: 'convoy', value: 1, color: '#22d3ee'
+    });
+
+    addChunkZombie(chunk, 'z-gas-1', 1019.5, 1264.5, 2, false);
+    addChunkZombie(chunk, 'z-gas-2', 1020.5, 1251.5, 2, false);
+
+    populateEnvironmentProps(chunk, 'rural');
+    // Keep trees and junk off the forecourt, then add the pumps and sign.
+    chunk.props = chunk.props.filter(
+      (p) => !(p.x >= lotX1 - 1 && p.x <= lotX2 + 1 && p.y >= lotY1 - 1 && p.y <= lotY2 + 1)
+    );
+    chunk.props.push(
+      { kind: 'gas_sign', x: 1010.5, y: 1249.5, solid: true, w: 0.4, d: 0.4 },
+      { kind: 'canopy', x1: 1011.5, y1: 1251, x2: 1021.5, y2: 1256, x: 1016.5, y: 1256, solid: false },
+      { kind: 'pump', x: 1014.5, y: 1253.5, solid: true, w: 0.6, d: 0.6 },
+      { kind: 'pump', x: 1018.5, y: 1253.5, solid: true, w: 0.6, d: 0.6 },
+      { kind: 'car', x: 1016.5, y: 1255.2, w: 2.2, d: 1.2, color: '#991b1b', solid: true }
+    );
+    applyEditorOverridesToChunk(chunk);
+    return chunk;
+  }
+
   // 2. Rockmart Police Precinct (Multi-room station with Armory, Dispatch & Cells)
   if (cx === 35 && cy === 28) {
     stampThinWallBuilding(chunk, {
@@ -516,7 +607,7 @@ function generateChunk(cx, cy) {
 
   if (district !== 'quarry' && district !== 'wall') {
     const isDowntown = district === 'downtown';
-    const isSuburb = district === 'suburb_west' || district === 'suburb_east';
+    const isSuburb = district.startsWith('suburb');
     const isHighwayStrip = district === 'highway_strip';
     const isRural = district === 'rural' || district === 'wilderness';
 
@@ -694,7 +785,7 @@ function spawnChunkAnimals(chunk, district) {
   const count =
     district === 'wilderness' ? 3
     : district === 'rural' ? 2
-    : district === 'suburb_west' || district === 'suburb_east' ? 1
+    : district.startsWith('suburb') ? 1
     : 0;
   const baseX = chunk.cx * CHUNK_SIZE;
   const baseY = chunk.cy * CHUNK_SIZE;
