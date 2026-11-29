@@ -113,6 +113,10 @@ function rotateOffset(dx, dy, rot) {
   return { rx: dx, ry: dy };
 }
 
+export function rotateCoords(wx, wy) {
+  return rotateOffset(wx, wy, camera.rotation);
+}
+
 export function worldToScreen(wx, wy, camX = camera.x, camY = camera.y) {
   const dx = wx - camX;
   const dy = wy - camY;
