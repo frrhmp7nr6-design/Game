@@ -201,16 +201,20 @@ export function drawWithSeeThrough(ctx, hole, drawFn) {
 // Only fade a wall when the player is behind it and the wall sits directly in front of the player
 function isThinWallOccluding(wall, player, camX, camY) {
   if (!player) return false;
-  const midX = wall.orient === 'H' ? wall.x + 0.5 : wall.x;
-  const midY = wall.orient === 'H' ? wall.y : wall.y + 0.5;
 
-  const wRot = rotateCoords(midX, midY);
+  // Project the player straight onto the wall's line. Comparing depth there (instead
+  // of at the wall's midpoint) only measures which side of the wall the player is on,
+  // so a wall the player stands in front of is never faded.
+  const projX = wall.orient === 'H' ? player.x : wall.x;
+  const projY = wall.orient === 'H' ? wall.y : player.y;
+
+  const wRot = rotateCoords(projX, projY);
   const pRot = rotateCoords(player.x, player.y);
   const wDepth = wRot.rx + wRot.ry;
   const pDepth = pRot.rx + pRot.ry;
 
-  // Wall must be farther from camera than player (player is behind wall)
-  if (wDepth <= pDepth + 0.25) return false;
+  // Wall must be nearer the camera than the player (player is behind the wall)
+  if (wDepth <= pDepth + 0.1) return false;
 
   // Player must be close to the wall span and within the vertical height of the wall
   const nearSpan =
@@ -219,7 +223,7 @@ function isThinWallOccluding(wall, player, camX, camY) {
       : player.y >= wall.y - 0.35 && player.y <= wall.y + 1.35 && Math.abs(player.x - wall.x) < 1.25;
   if (!nearSpan) return false;
 
-  const wScreen = worldToScreen(midX, midY, camX, camY);
+  const wScreen = worldToScreen(projX, projY, camX, camY);
   const pScreen = worldToScreen(player.x, player.y, camX, camY);
   const dy = wScreen.y - pScreen.y;
   const dx = Math.abs(wScreen.x - pScreen.x);
