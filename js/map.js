@@ -149,14 +149,19 @@ export function isSolidTile(tile, tx, ty) {
   return false;
 }
 
-export function isDoorBlocking(tx, ty, activeChunks) {
-  if (!activeChunks) return false;
+// Closed doors sit on a tile edge, so they collide as a thin strip along that
+// edge (same thickness as walls) rather than blocking a whole tile.
+function hitsClosedDoor(nx, ny, radius, activeChunks) {
+  if (!Array.isArray(activeChunks)) return false;
+  const pad = Math.max(0.08, radius * 0.55);
   for (const c of activeChunks) {
-    if (!c.doors) continue;
+    if (!c || !Array.isArray(c.doors)) continue;
     for (const d of c.doors) {
       if (d.state === 'open') continue;
-      if (Math.floor(d.x) === tx && Math.floor(d.y) === ty) {
-        return true;
+      if (d.orient === 'H') {
+        if (nx >= d.x - pad && nx <= d.x + 1 + pad && Math.abs(ny - d.y) < pad) return true;
+      } else {
+        if (ny >= d.y - pad && ny <= d.y + 1 + pad && Math.abs(nx - d.x) < pad) return true;
       }
     }
   }
@@ -271,10 +276,10 @@ export function canWalkTo(nx, ny, radius = 0.28, activeChunks = []) {
 
     const tile = getTileAt(tx, ty);
     if (isSolidTile(tile, tx, ty)) return false;
+  }
 
-    if (isDoorBlocking(tx, ty, activeChunks)) {
-      return false;
-    }
+  if (hitsClosedDoor(nx, ny, radius, activeChunks)) {
+    return false;
   }
 
   if (hitsBuildingWall(nx, ny, radius, activeChunks)) {
