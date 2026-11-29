@@ -107,6 +107,7 @@ async function runIsoWalk() {
   let nearbyDoor = null;
   let canRescueNow = false;
   let nearWorkbench = false;
+  let canBuildBench = false;
 
   const invApi = invMod.initInventory(player);
   const toggleBag = invApi && invApi.toggleBag ? invApi.toggleBag : function noop() {};
@@ -153,6 +154,14 @@ async function runIsoWalk() {
         });
         if (idx !== -1) c.zombies.splice(idx, 1);
       }
+    },
+    onRemoteBench: function onRemoteBench(msg) {
+      const bench = mapMod.quarryWorkbench;
+      if (bench.built || typeof msg.x !== 'number' || typeof msg.y !== 'number') return;
+      bench.x = msg.x;
+      bench.y = msg.y;
+      bench.built = true;
+      invMod.showToast('A teammate built a Workbench at the Quarry!');
     },
     onRemoteConvoy: function onRemoteConvoy(msg) {
       if (typeof msg.points === 'number' && msg.points > mapMod.convoyGarage.points) {
@@ -310,6 +319,29 @@ async function runIsoWalk() {
     invMod.showToast('Loaded +' + added + ' Convoy Supplies & +' + added * 2 + ' Scrap!');
   }
 
+  function buildWorkbench() {
+    const cost = mapMod.BENCH_BUILD_COST;
+    if ((player.scrap || 0) < cost) {
+      invMod.showToast('Need ' + cost + ' Scrap to build a Workbench! Load supplies into the convoy.');
+      return;
+    }
+    // Place it just in front of the player, or right where they stand if that
+    // spot is blocked.
+    let bx = player.x + Math.cos(player.angle) * 1.3;
+    let by = player.y + Math.sin(player.angle) * 1.3;
+    if (!chunksMod.isInsideQuarryHub(bx, by) || !mapMod.canWalkTo(bx, by, 0.4, activeChunks)) {
+      bx = player.x;
+      by = player.y;
+    }
+    player.scrap -= cost;
+    const bench = mapMod.quarryWorkbench;
+    bench.x = bx;
+    bench.y = by;
+    bench.built = true;
+    netMod.broadcastWorldEvent({ kind: 'bench', x: bx, y: by });
+    invMod.showToast('Workbench built! Craft gear and implants here.');
+  }
+
   function triggerSpecial() {
     if (player.dead) return;
     const ev = mapMod.rescueEvent;
@@ -324,6 +356,10 @@ async function runIsoWalk() {
     }
     if (player.carryingCrate) {
       invMod.dropHeavyCrate(player);
+      return;
+    }
+    if (canBuildBench) {
+      buildWorkbench();
       return;
     }
     if (invMod.hasPoliceRadio()) {
@@ -570,7 +606,10 @@ async function runIsoWalk() {
     canRescueNow =
       ev.active && !ev.following && Math.hypot(ev.x - player.x, ev.y - player.y) < 1.8;
     nearWorkbench =
+      mapMod.quarryWorkbench.built &&
       Math.hypot(mapMod.quarryWorkbench.x - player.x, mapMod.quarryWorkbench.y - player.y) < 2.2;
+    canBuildBench =
+      !mapMod.quarryWorkbench.built && chunksMod.isInsideQuarryHub(player.x, player.y);
 
     if (canRescueNow) {
       specialBtn.innerHTML = 'RESCUE<br/>NPC';
@@ -580,6 +619,9 @@ async function runIsoWalk() {
       specialBtn.classList.add('visible');
     } else if (player.carryingCrate) {
       specialBtn.innerHTML = 'DROP<br/>CRATE';
+      specialBtn.classList.add('visible');
+    } else if (canBuildBench) {
+      specialBtn.innerHTML = 'BUILD<br/>BENCH';
       specialBtn.classList.add('visible');
     } else if (invMod.hasPoliceRadio() && ev.active && !ev.following) {
       specialBtn.innerHTML = 'SCAN<br/>RADIO';

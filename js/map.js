@@ -35,9 +35,13 @@ export const convoyGarage = {
   launched: false
 };
 
+// The workbench doesn't exist until a player builds it inside the Quarry hub;
+// x/y are set to wherever it gets placed.
+export const BENCH_BUILD_COST = 3;
 export const quarryWorkbench = {
   x: QUARRY_X + 4,
-  y: QUARRY_Y - 3
+  y: QUARRY_Y - 3,
+  built: false
 };
 
 export const quarryCampfire = {

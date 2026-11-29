@@ -70,6 +70,8 @@ export function initNetwork(player, callbacks) {
       callbacks.onRemoteZombieKill(payload);
     } else if (payload.kind === 'convoy' && callbacks.onRemoteConvoy) {
       callbacks.onRemoteConvoy(payload);
+    } else if (payload.kind === 'bench' && callbacks.onRemoteBench) {
+      callbacks.onRemoteBench(payload);
     }
   });
 

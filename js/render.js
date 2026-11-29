@@ -10,6 +10,7 @@ import {
   worldToScreen,
   convoyGarage,
   quarryCampfire,
+  quarryWorkbench,
   rescueEvent,
   rescuedSpecialists,
   isBuildingRevealed,
@@ -641,6 +642,28 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
     });
   }
 
+  if (quarryWorkbench.built) {
+    const bench = {
+      kind: 'workbench',
+      x: quarryWorkbench.x - 0.8,
+      y: quarryWorkbench.y - 0.4,
+      w: 1.6,
+      d: 0.8
+    };
+    const r = rotateCoords(quarryWorkbench.x, quarryWorkbench.y);
+    drawables.push({
+      depth: r.rx + r.ry,
+      draw: () => {
+        drawInteriorProp(ctx, bench, camX, camY);
+        const p = worldToScreen(quarryWorkbench.x, quarryWorkbench.y, camX, camY);
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 10px -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('WORKBENCH', p.x, p.y - 26);
+      }
+    });
+  }
+
   for (const npc of rescuedSpecialists) {
     const r = rotateCoords(npc.x, npc.y);
     drawables.push({
@@ -796,6 +819,16 @@ export function renderMinimap(mctx, player) {
   mctx.beginPath();
   mctx.arc((1125 - startX) * scale, (916 - startY) * scale, 2.5, 0, Math.PI * 2);
   mctx.fill();
+
+  if (quarryWorkbench.built) {
+    mctx.fillStyle = '#fbbf24';
+    mctx.fillRect(
+      (quarryWorkbench.x - startX) * scale - 2,
+      (quarryWorkbench.y - startY) * scale - 2,
+      4,
+      4
+    );
+  }
 
   if (rescueEvent && rescueEvent.active) {
     mctx.fillStyle = '#f472b6';
