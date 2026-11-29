@@ -1,6 +1,7 @@
 import { getTileAt, droppedLoot } from './chunks.js';
 
 export const WORLD_SIZE = 2048;
+export const CENTER = 1024;
 export const QUARRY_X = 1008;
 export const QUARRY_Y = 1460;
 
