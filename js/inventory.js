@@ -1,201 +1,375 @@
-import { getTileAt, isSolidTile, droppedLoot } from './chunks.js';
+import { convoyGarage, campUpgrades, rescueEvent } from './map.js';
+import { droppedLoot } from './chunks.js';
 
-export const WORLD_SIZE = 2048;
-export const QUARRY_X = 1008;
-export const QUARRY_Y = 1460;
+export const inventory = [];
 
-export const TILE_W = 64;
-export const TILE_H = 32;
+const bagModal = document.getElementById('bag-modal');
+const bagList = document.getElementById('bag-list');
+const bagBtn = document.getElementById('bag-btn');
+const craftModal = document.getElementById('craft-modal');
+const craftList = document.getElementById('craft-list');
+const toastEl = document.getElementById('toast');
 
-export const camera = {
-  x: QUARRY_X - 1.5,
-  y: QUARRY_Y - 1.5,
-  zoom: 1.0,
-  rotation: 0
-};
-
-export function rotateCamera() {
-  camera.rotation = (camera.rotation + 1) % 4;
-  return camera.rotation;
+let toastTimer = null;
+export function showToast(msg) {
+  if (!toastEl) return;
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
 }
 
-export function getQuarryCenter() {
-  return { x: QUARRY_X, y: QUARRY_Y };
+export function updateBagHud(player) {
+  if (!bagBtn) return;
+  const cap = player?.bagCapacity || 8;
+  const isOpen = bagModal && bagModal.classList.contains('open');
+  bagBtn.textContent = isOpen ? `✕ CLOSE BAG` : `🎒 BAG (${inventory.length}/${cap})`;
 }
 
-export const convoyGarage = {
-  x: QUARRY_X - 6,
-  y: QUARRY_Y - 4,
-  points: 0,
-  targetPoints: 20,
-  specialists: 0,
-  launched: false
-};
+export function applyArchetypeLoadout(player, archetype) {
+  player.archetype = archetype;
+  inventory.length = 0;
 
-export const quarryWorkbench = {
-  x: QUARRY_X + 4,
-  y: QUARRY_Y - 3
-};
-
-export const quarryCampfire = {
-  x: QUARRY_X + 1,
-  y: QUARRY_Y + 2
-};
-
-export const campUpgrades = {
-  armory: false,
-  medicTent: false
-};
-
-export const rescuedSpecialists = [];
-
-const RESCUE_CANDIDATES = [
-  {
-    name: 'Dr. Elena Vance',
-    role: 'Trauma Surgeon',
-    x: 1128,
-    y: 912,
-    callout: 'Pinned down near Downtown Rockmart Clinic on Marble St! Send help!'
-  },
-  {
-    name: 'Marcus Cole',
-    role: 'Diesel Mechanic',
-    x: 1095,
-    y: 1180,
-    callout: 'Trapped inside the S Marble St auto bay—zombies outside the shutter!'
-  },
-  {
-    name: 'Sgt. Maya Lin',
-    role: 'Comms Specialist',
-    x: 1140,
-    y: 895,
-    callout: 'Broadcasting from Rockmart Precinct roof—need escort to the Quarry!'
-  },
-  {
-    name: 'Owen Mercer',
-    role: 'Quarry Blaster',
-    x: 960,
-    y: 1320,
-    callout: 'Cornered by the north quarry access road—low on flares!'
-  }
-];
-
-let rescueIndex = 0;
-
-export const rescueEvent = {
-  active: false,
-  following: false,
-  name: '',
-  role: '',
-  x: 1128,
-  y: 912,
-  callout: '',
-  radioPingTimer: 0
-};
-
-export function spawnNextRescueFlare() {
-  const spec = RESCUE_CANDIDATES[rescueIndex % RESCUE_CANDIDATES.length];
-  rescueIndex += 1;
-  rescueEvent.active = true;
-  rescueEvent.following = false;
-  rescueEvent.name = spec.name;
-  rescueEvent.role = spec.role;
-  rescueEvent.x = spec.x;
-  rescueEvent.y = spec.y;
-  rescueEvent.callout = spec.callout;
-  rescueEvent.radioPingTimer = 0;
-}
-
-function rotateOffset(dx, dy, rot) {
-  if (rot === 1) return { rx: -dy, ry: dx };
-  if (rot === 2) return { rx: -dx, ry: -dy };
-  if (rot === 3) return { rx: dy, ry: -dx };
-  return { rx: dx, ry: dy };
-}
-
-export function worldToScreen(wx, wy, camX = camera.x, camY = camera.y) {
-  const dx = wx - camX;
-  const dy = wy - camY;
-  const { rx, ry } = rotateOffset(dx, dy, camera.rotation);
-  const zoom = camera.zoom || 1;
-  const sx = (rx - ry) * (TILE_W * 0.5) * zoom + window.innerWidth * 0.5;
-  const sy = (rx + ry) * (TILE_H * 0.5) * zoom + window.innerHeight * 0.5;
-  return { x: sx, y: sy };
-}
-
-export function screenToWorld(sx, sy, camX = camera.x, camY = camera.y) {
-  const zoom = camera.zoom || 1;
-  const nx = (sx - window.innerWidth * 0.5) / (TILE_W * 0.5 * zoom);
-  const ny = (sy - window.innerHeight * 0.5) / (TILE_H * 0.5 * zoom);
-  const rx = (nx + ny) * 0.5;
-  const ry = (ny - nx) * 0.5;
-  const invRot = (4 - (camera.rotation % 4)) % 4;
-  const { rx: dx, ry: dy } = rotateOffset(rx, ry, invRot);
-  return { x: camX + dx, y: camY + dy };
-}
-
-export function isDoorBlocking(tx, ty, activeChunks) {
-  if (!activeChunks) return false;
-  for (const c of activeChunks) {
-    if (!c.doors) continue;
-    for (const d of c.doors) {
-      if (d.state === 'open') continue;
-      if (Math.floor(d.x) === tx && Math.floor(d.y) === ty) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-export function canWalkTo(nx, ny, radius = 0.28, activeChunks = []) {
-  if (nx < 2 || ny < 2 || nx >= WORLD_SIZE - 2 || ny >= WORLD_SIZE - 2) {
-    return false;
+  if (archetype === 'bruiser') {
+    player.maxHp = 140;
+    player.hp = 140;
+    player.bagCapacity = 8;
+    inventory.push({ name: 'Crowbar', type: 'weapon', weaponId: 'crowbar', color: '#38bdf8' });
+    player.equippedWeapon = 'crowbar';
+  } else if (archetype === 'medic') {
+    player.maxHp = 105;
+    player.hp = 105;
+    player.bagCapacity = 8;
+    inventory.push({ name: 'Bandage', type: 'med', hunger: 0, hp: 40, color: '#f8fafc' });
+    inventory.push({ name: 'Bandage', type: 'med', hunger: 0, hp: 40, color: '#f8fafc' });
+    player.equippedWeapon = 'fists';
+  } else if (archetype === 'scavenger') {
+    player.maxHp = 100;
+    player.hp = 100;
+    player.bagCapacity = 10;
+    inventory.push({ name: 'Master Lockpick', type: 'tool', toolId: 'lockpick', infinite: true, color: '#fbbf24' });
+    player.equippedWeapon = 'fists';
+  } else if (archetype === 'marksman') {
+    player.maxHp = 95;
+    player.hp = 95;
+    player.bagCapacity = 8;
+    inventory.push({ name: '9mm Pistol', type: 'weapon', weaponId: 'pistol', color: '#94a3b8' });
+    player.equippedWeapon = 'pistol';
   }
 
-  const offsets = [
-    [-radius, -radius],
-    [radius, -radius],
-    [-radius, radius],
-    [radius, radius],
-    [0, 0]
-  ];
+  updateBagHud(player);
+}
 
-  for (let i = 0; i < offsets.length; i++) {
-    const px = nx + offsets[i][0];
-    const py = ny + offsets[i][1];
-    const tx = Math.floor(px);
-    const ty = Math.floor(py);
+export function hasLockpick() {
+  return inventory.some((item) => item.toolId === 'lockpick');
+}
 
-    const tile = getTileAt(tx, ty);
-    if (typeof isSolidTile === 'function') {
-      if (isSolidTile(tile, tx, ty)) return false;
-    } else if (tile === 1 || tile === 2 || tile === 5) {
-      return false;
-    }
-
-    if (isDoorBlocking(tx, ty, activeChunks)) {
-      return false;
-    }
+export function consumeLockpick(player) {
+  const idx = inventory.findIndex((item) => item.toolId === 'lockpick');
+  if (idx === -1) return false;
+  if (!inventory[idx].infinite) {
+    inventory.splice(idx, 1);
+    updateBagHud(player);
   }
-
   return true;
 }
 
-export function getNearbyLootList(activeChunks = []) {
-  const list = [];
-  if (Array.isArray(droppedLoot)) {
-    for (let i = 0; i < droppedLoot.length; i++) {
-      list.push(droppedLoot[i]);
-    }
+export function hasPoliceRadio() {
+  return inventory.some((item) => item.type === 'radio');
+}
+
+export function scanPoliceRadio(player) {
+  const radio = inventory.find((item) => item.type === 'radio');
+  if (!radio) {
+    showToast('Need a Police Radio from Downtown PD (1125, 916)!');
+    return false;
   }
-  for (let i = 0; i < activeChunks.length; i++) {
-    const chunk = activeChunks[i];
-    if (chunk && Array.isArray(chunk.loot)) {
-      for (let j = 0; j < chunk.loot.length; j++) {
-        list.push(chunk.loot[j]);
+  if (!rescueEvent.active || rescueEvent.following) {
+    showToast('No active distress frequency right now.');
+    return false;
+  }
+
+  rescueEvent.radioPingTimer = 28;
+  showToast(`📻 ${rescueEvent.name}: ${rescueEvent.callout}`);
+  return true;
+}
+
+export function grabLootItem(player, targetItem, activeChunks) {
+  if (!targetItem) return false;
+
+  const removeFromWorld = () => {
+    const dIdx = droppedLoot.indexOf(targetItem);
+    if (dIdx !== -1) {
+      droppedLoot.splice(dIdx, 1);
+      return;
+    }
+    for (const c of activeChunks) {
+      const idx = c.loot.indexOf(targetItem);
+      if (idx !== -1) {
+        c.loot.splice(idx, 1);
+        return;
       }
     }
+  };
+
+  if (targetItem.type === 'heavy') {
+    if (player.carryingCrate) {
+      showToast('Already hauling a Heavy Crate!');
+      return false;
+    }
+    removeFromWorld();
+    player.carryingCrate = targetItem;
+    showToast(`📦 Hoisted ${targetItem.name}! Carry it back to the Quarry Garage!`);
+    return true;
   }
-  return list;
+
+  if (inventory.length >= player.bagCapacity) {
+    showToast('Backpack full! Use or drop an item first.');
+    return false;
+  }
+
+  removeFromWorld();
+  inventory.push(targetItem);
+  if (targetItem.type === 'weapon' && player.equippedWeapon === 'fists') {
+    player.equippedWeapon = targetItem.weaponId;
+  }
+  updateBagHud(player);
+  showToast(`Picked up ${targetItem.name}`);
+  return true;
+}
+
+export function dropHeavyCrate(player) {
+  if (!player.carryingCrate) return;
+  const crate = player.carryingCrate;
+  crate.x = player.x;
+  crate.y = player.y;
+  droppedLoot.push(crate);
+  player.carryingCrate = null;
+  showToast(`Dropped ${crate.name}`);
+}
+
+export function deliverConvoySupplies(player) {
+  let delivered = 0;
+
+  for (let i = inventory.length - 1; i >= 0; i--) {
+    if (inventory[i].type === 'convoy') {
+      delivered += inventory[i].value || 1;
+      inventory.splice(i, 1);
+    }
+  }
+
+  if (player.carryingCrate) {
+    delivered += player.carryingCrate.value || 4;
+    player.carryingCrate = null;
+  }
+
+  if (delivered > 0) {
+    const bonus = convoyGarage.specialists > 0 ? 1 : 0;
+    const total = delivered + bonus;
+    convoyGarage.points = Math.min(convoyGarage.targetPoints, convoyGarage.points + total);
+    player.scrap = (player.scrap || 0) + total * 2;
+    updateBagHud(player);
+  }
+
+  return delivered;
+}
+
+export function initInventory(player) {
+  const closeBag = () => {
+    if (!bagModal) return;
+    bagModal.classList.remove('open');
+    updateBagHud(player);
+  };
+
+  const renderBagList = () => {
+    if (!bagList) return;
+    bagList.innerHTML = '';
+
+    const headerRow = document.createElement('div');
+    headerRow.style.cssText =
+      'display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #334155;';
+    headerRow.innerHTML = `
+      <span style="font-weight:800;font-size:13px;color:#38bdf8;">🎒 BACKPACK (${inventory.length}/${player.bagCapacity})</span>
+      <button id="bag-inner-close" style="background:#ef4444;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-weight:800;font-size:12px;cursor:pointer;">✕ CLOSE</button>
+    `;
+    headerRow.querySelector('#bag-inner-close').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      closeBag();
+    });
+    bagList.appendChild(headerRow);
+
+    if (inventory.length === 0) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'color:#94a3b8;font-size:13px;padding:12px 0;text-align:center;';
+      empty.textContent = 'Your backpack is empty.';
+      bagList.appendChild(empty);
+      return;
+    }
+
+    inventory.forEach((item, idx) => {
+      const row = document.createElement('div');
+      row.className = 'bag-item';
+
+      const isEquipped = item.type === 'weapon' && player.equippedWeapon === item.weaponId;
+      const actionLabel =
+        item.type === 'weapon'
+          ? isEquipped
+            ? 'EQUIPPED'
+            : 'EQUIP'
+          : item.type === 'food' || item.type === 'med'
+          ? 'USE'
+          : item.type === 'radio'
+          ? 'SCAN'
+          : 'DROP';
+
+      row.innerHTML = `
+        <div>
+          <div style="font-weight:700;color:#f8fafc;">${item.name}</div>
+          <div style="font-size:11px;color:#94a3b8;">${item.type.toUpperCase()}</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="use-btn" style="background:${isEquipped ? '#16a34a' : '#0284c7'};">${actionLabel}</button>
+          <button class="drop-btn" style="background:#475569;">DROP</button>
+        </div>
+      `;
+
+      row.querySelector('.use-btn').addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (item.type === 'weapon') {
+          player.equippedWeapon = item.weaponId;
+          showToast(`Equipped ${item.name}`);
+          renderBagList();
+        } else if (item.type === 'food' || item.type === 'med') {
+          player.hp = Math.min(player.maxHp, player.hp + (item.hp || 0));
+          player.hunger = Math.min(player.maxHunger, player.hunger + (item.hunger || 0));
+          inventory.splice(idx, 1);
+          updateBagHud(player);
+          showToast(`Used ${item.name}`);
+          renderBagList();
+        } else if (item.type === 'radio') {
+          closeBag();
+          scanPoliceRadio(player);
+        } else {
+          const dropped = inventory.splice(idx, 1)[0];
+          dropped.x = player.x;
+          dropped.y = player.y;
+          droppedLoot.push(dropped);
+          updateBagHud(player);
+          renderBagList();
+        }
+      });
+
+      row.querySelector('.drop-btn').addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const dropped = inventory.splice(idx, 1)[0];
+        if (dropped.type === 'weapon' && player.equippedWeapon === dropped.weaponId) {
+          player.equippedWeapon = 'fists';
+        }
+        dropped.x = player.x;
+        dropped.y = player.y;
+        droppedLoot.push(dropped);
+        updateBagHud(player);
+        showToast(`Dropped ${dropped.name}`);
+        renderBagList();
+      });
+
+      bagList.appendChild(row);
+    });
+  };
+
+  if (bagModal) {
+    bagModal.addEventListener('pointerdown', (e) => {
+      if (e.target === bagModal) {
+        e.preventDefault();
+        closeBag();
+      }
+    });
+  }
+
+  const toggleBag = () => {
+    if (!bagModal) return;
+    const willOpen = !bagModal.classList.contains('open');
+    if (willOpen) {
+      bagModal.classList.add('open');
+      renderBagList();
+    } else {
+      bagModal.classList.remove('open');
+    }
+    updateBagHud(player);
+  };
+
+  return { toggleBag, closeBag };
+}
+
+export function openCraftingBench(player) {
+  if (!craftModal || !craftList) return;
+  craftModal.classList.add('open');
+  craftList.innerHTML = '';
+
+  const recipes = [
+    {
+      name: 'Bandage (+40 HP)',
+      cost: 2,
+      desc: 'Craft sterile field dressing',
+      make: () => inventory.push({ name: 'Bandage', type: 'med', hunger: 0, hp: 40, color: '#f8fafc' })
+    },
+    {
+      name: 'Lockpick Set',
+      cost: 3,
+      desc: 'Open locked doors silently',
+      make: () => inventory.push({ name: 'Lockpick Set', type: 'tool', toolId: 'lockpick', color: '#fbbf24' })
+    },
+    {
+      name: 'Fire Axe',
+      cost: 6,
+      desc: 'Heavy melee & barricade breacher',
+      make: () => {
+        inventory.push({ name: 'Fire Axe', type: 'weapon', weaponId: 'axe', color: '#ef4444' });
+        player.equippedWeapon = 'axe';
+      }
+    },
+    {
+      name: 'Quarry Medic Tent',
+      cost: 8,
+      desc: 'Doubles campfire healing speed',
+      disabled: campUpgrades.medicTent,
+      make: () => {
+        campUpgrades.medicTent = true;
+      }
+    }
+  ];
+
+  recipes.forEach((rec) => {
+    const row = document.createElement('div');
+    row.className = 'bag-item';
+    row.innerHTML = `
+      <div>
+        <div style="font-weight:700;color:#f8fafc;">${rec.name}</div>
+        <div style="font-size:11px;color:#94a3b8;">${rec.desc} • ⚙️ ${rec.cost} Scrap</div>
+      </div>
+      <button class="use-btn" ${rec.disabled ? 'disabled' : ''}>${rec.disabled ? 'BUILT' : 'CRAFT'}</button>
+    `;
+    row.querySelector('.use-btn').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (rec.disabled) return;
+      if ((player.scrap || 0) < rec.cost) {
+        showToast(`Need ${rec.cost} Scrap!`);
+        return;
+      }
+      if (inventory.length >= player.bagCapacity && !rec.name.includes('Tent')) {
+        showToast('Backpack full!');
+        return;
+      }
+      player.scrap -= rec.cost;
+      rec.make();
+      updateBagHud(player);
+      showToast(`Crafted ${rec.name}!`);
+      openCraftingBench(player);
+    });
+    craftList.appendChild(row);
+  });
 }
