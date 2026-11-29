@@ -198,36 +198,59 @@ export function drawWithSeeThrough(ctx, hole, drawFn) {
   ctx.restore();
 }
 
-// Only fade a wall when the player is behind it and the wall sits directly in front of the player
-function isThinWallOccluding(wall, player, camX, camY) {
-  if (!player) return false;
+// Depth offsets used by renderFrame's painter sort (render.js): walls sort at their
+// midpoint, the player at its position + PLAYER_SORT_BIAS.
+export const PLAYER_SORT_BIAS = 0.06;
 
-  // Project the player straight onto the wall's line. Comparing depth there (instead
-  // of at the wall's midpoint) only measures which side of the wall the player is on,
-  // so a wall the player stands in front of is never faded.
+// Player sprite points (screen offsets from the feet) that must stay visible
+const PLAYER_BODY_SAMPLES = [
+  [0, -4],
+  [0, -14],
+  [-6, -14],
+  [6, -14],
+  [0, -26]
+];
+
+export function thinWallHeight(wall) {
+  return wall.isExterior ? 42 : 34;
+}
+
+// True when the wall's line is nearer the camera than the player, i.e. the player
+// is on the far side of the wall. Projecting the player onto the wall's line means
+// only the side matters, not where along the wall they stand.
+export function isPlayerBehindWall(wall, player) {
   const projX = wall.orient === 'H' ? player.x : wall.x;
   const projY = wall.orient === 'H' ? wall.y : player.y;
-
   const wRot = rotateCoords(projX, projY);
   const pRot = rotateCoords(player.x, player.y);
-  const wDepth = wRot.rx + wRot.ry;
-  const pDepth = pRot.rx + pRot.ry;
+  return wRot.rx + wRot.ry > pRot.rx + pRot.ry;
+}
 
-  // Wall must be nearer the camera than the player (player is behind the wall)
-  if (wDepth <= pDepth + 0.1) return false;
-
-  // Player must be close to the wall span and within the vertical height of the wall
-  const nearSpan =
+// True when the wall's on-screen face overlaps the player sprite
+export function wallCoversPlayer(wall, player, camX, camY, wallH = thinWallHeight(wall)) {
+  if (!player) return false;
+  const a = worldToScreen(wall.x, wall.y, camX, camY);
+  const b =
     wall.orient === 'H'
-      ? player.x >= wall.x - 0.35 && player.x <= wall.x + 1.35 && Math.abs(player.y - wall.y) < 1.25
-      : player.y >= wall.y - 0.35 && player.y <= wall.y + 1.35 && Math.abs(player.x - wall.x) < 1.25;
-  if (!nearSpan) return false;
+      ? worldToScreen(wall.x + 1, wall.y, camX, camY)
+      : worldToScreen(wall.x, wall.y + 1, camX, camY);
+  const face = convexHull([
+    { x: a.x, y: a.y },
+    { x: b.x, y: b.y },
+    { x: b.x, y: b.y - wallH },
+    { x: a.x, y: a.y - wallH }
+  ]);
 
-  const wScreen = worldToScreen(projX, projY, camX, camY);
-  const pScreen = worldToScreen(player.x, player.y, camX, camY);
-  const dy = wScreen.y - pScreen.y;
-  const dx = Math.abs(wScreen.x - pScreen.x);
-  return dy > 2 && dy < 46 && dx < 32;
+  const p = worldToScreen(player.x, player.y, camX, camY);
+  return PLAYER_BODY_SAMPLES.some(([ox, oy]) => pointInHull(face, p.x + ox, p.y + oy));
+}
+
+// Fade a wall only when it really hides the player: the player is on its far side
+// AND its face overlaps the player sprite. render.js sorts overlapping walls by the
+// same side test, so a faded wall is always one painted on top of the player.
+export function isThinWallOccluding(wall, player, camX, camY, wallH) {
+  if (!player) return false;
+  return isPlayerBehindWall(wall, player) && wallCoversPlayer(wall, player, camX, camY, wallH);
 }
 
 export function drawThinWall(ctx, wall, building, camX, camY, player) {
@@ -238,9 +261,9 @@ export function drawThinWall(ctx, wall, building, camX, camY, player) {
       : { left: '#94a3b8', right: '#64748b', top: '#cbd5e1' }
     : { left: '#cbd5e1', right: '#94a3b8', top: '#f1f5f9' };
 
-  const occluding = isThinWallOccluding(wall, player, camX, camY);
-  const alpha = occluding ? 0.28 : 1;
   const h = wall.isExterior ? 42 : 34;
+  const occluding = isThinWallOccluding(wall, player, camX, camY, h);
+  const alpha = occluding ? 0.28 : 1;
   const thick = 0.11;
 
   if (wall.orient === 'H') {

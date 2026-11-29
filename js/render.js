@@ -32,7 +32,10 @@ import {
   drawInteriorProp,
   drawRoofCap,
   getPlayerSeeThroughHole,
-  drawWithSeeThrough
+  drawWithSeeThrough,
+  PLAYER_SORT_BIAS,
+  isPlayerBehindWall,
+  wallCoversPlayer
 } from './render_buildings.js';
 import { fxList } from './combat.js';
 import { sticks, MAX_STICK_R } from './input.js';
@@ -491,6 +494,8 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
   // Per-building visibility: closed buildings hide their interior; a building
   // hiding the player gets a see-through window in its roof and outer walls.
   const bldgView = new Map();
+  const playerRot = rotateCoords(player.x, player.y);
+  const playerSortDepth = playerRot.rx + playerRot.ry + PLAYER_SORT_BIAS;
   const closedBuildings = [];
 
   for (const c of chunks) {
@@ -512,8 +517,17 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
         const mx = wall.orient === 'H' ? wall.x + 0.5 : wall.x;
         const my = wall.orient === 'H' ? wall.y : wall.y + 0.5;
         const r = rotateCoords(mx, my);
+        let depth = r.rx + r.ry;
+        // Midpoint depth can put a wall on the wrong side of the player (e.g. when they
+        // stand near one end of it). Where the wall overlaps the player on screen, order
+        // it by which side of the wall the player is actually on.
+        if (wallCoversPlayer(wall, player, camX, camY)) {
+          depth = isPlayerBehindWall(wall, player)
+            ? Math.max(depth, playerSortDepth + 0.01)
+            : Math.min(depth, playerSortDepth - 0.01);
+        }
         drawables.push({
-          depth: r.rx + r.ry,
+          depth,
           draw: () => drawWithSeeThrough(ctx, view.hole, () => drawThinWall(ctx, wall, b, camX, camY, player))
         });
       }
@@ -627,9 +641,8 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
     });
   }
 
-  const pRot = rotateCoords(player.x, player.y);
   drawables.push({
-    depth: pRot.rx + pRot.ry + 0.06,
+    depth: playerSortDepth,
     draw: () => drawPlayer(ctx, player, camX, camY)
   });
 
