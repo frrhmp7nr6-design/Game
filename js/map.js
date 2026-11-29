@@ -163,6 +163,68 @@ export function isDoorBlocking(tx, ty, activeChunks) {
   return false;
 }
 
+function getBuildingWallMaps(activeChunks) {
+  const maps = [];
+  if (!Array.isArray(activeChunks)) return maps;
+  for (const c of activeChunks) {
+    if (!c || !Array.isArray(c.buildings)) continue;
+    for (const b of c.buildings) {
+      if (b.edgeWalls) maps.push(b.edgeWalls);
+      else if (b.floors && b.floors[0] && b.floors[0].edgeWalls) maps.push(b.floors[0].edgeWalls);
+    }
+  }
+  return maps;
+}
+
+function isOpenDoorAtWall(wall, activeChunks) {
+  if (!Array.isArray(activeChunks)) return false;
+  for (const c of activeChunks) {
+    if (!c || !Array.isArray(c.doors)) continue;
+    for (const d of c.doors) {
+      if (d.state === 'open' && d.orient === wall.orient && d.x === wall.x && d.y === wall.y) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function hitsBuildingWall(nx, ny, radius, activeChunks) {
+  const wallMaps = getBuildingWallMaps(activeChunks);
+  const pad = Math.max(0.08, radius * 0.55);
+
+  for (const walls of wallMaps) {
+    for (const wall of walls.values()) {
+      if (isOpenDoorAtWall(wall, activeChunks)) continue;
+      if (wall.orient === 'H') {
+        if (nx >= wall.x - pad && nx <= wall.x + 1 + pad && Math.abs(ny - wall.y) < pad) {
+          return true;
+        }
+      } else {
+        if (ny >= wall.y - pad && ny <= wall.y + 1 + pad && Math.abs(nx - wall.x) < pad) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function hitsSolidProp(nx, ny, radius, activeChunks) {
+  if (!Array.isArray(activeChunks)) return false;
+  for (const c of activeChunks) {
+    if (!c || !Array.isArray(c.props)) continue;
+    for (const p of c.props) {
+      if (!p || !p.solid) continue;
+      const pr = p.kind === 'car' ? 0.85 : (p.w || 0.6) * 0.45;
+      if (Math.hypot(nx - p.x, ny - p.y) < radius + pr) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function canWalkTo(nx, ny, radius = 0.28, activeChunks = []) {
   if (nx < 2 || ny < 2 || nx >= WORLD_SIZE - 2 || ny >= WORLD_SIZE - 2) {
     return false;
@@ -188,6 +250,14 @@ export function canWalkTo(nx, ny, radius = 0.28, activeChunks = []) {
     if (isDoorBlocking(tx, ty, activeChunks)) {
       return false;
     }
+  }
+
+  if (hitsBuildingWall(nx, ny, radius, activeChunks)) {
+    return false;
+  }
+
+  if (hitsSolidProp(nx, ny, radius, activeChunks)) {
+    return false;
   }
 
   return true;
