@@ -26,9 +26,9 @@ export const droppedLoot = [];
 
 function hash2d(x, y) {
   let n = Math.imul(x, 374761393) + Math.imul(y, 668265263);
-  n = (n ^ (n >> 13)) >>> 0;
+  n = (n ^ (n >>> 13)) >>> 0;
   n = Math.imul(n, 1274126177) >>> 0;
-  return ((n ^ (n >> 16)) >>> 0) / 4294967296;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
 export function getQuarryCenter() {
@@ -688,11 +688,6 @@ export const ANIMAL_TYPES = {
     meat: { name: 'Turkey Leg', type: 'food', hunger: 40, hp: 8, color: '#f87171' } }
 };
 
-// hash2d() only ever returns values in [0, 0.5), so stretch it back out to [0, 1)
-function animalRand(x, y) {
-  return Math.min(0.999, hash2d(x, y) * 2);
-}
-
 function spawnChunkAnimals(chunk, district) {
   const count =
     district === 'wilderness' ? 3
@@ -703,15 +698,15 @@ function spawnChunkAnimals(chunk, district) {
   const baseY = chunk.cy * CHUNK_SIZE;
 
   for (let i = 0; i < count; i++) {
-    const lx = 2 + Math.floor(animalRand(chunk.cx * 41 + i * 97, chunk.cy * 23 + i * 53 + 11) * (CHUNK_SIZE - 4));
-    const ly = 2 + Math.floor(animalRand(chunk.cx * 13 + i * 71 + 5, chunk.cy * 37 + i * 29) * (CHUNK_SIZE - 4));
+    const lx = 2 + Math.floor(hash2d(chunk.cx * 41 + i * 97, chunk.cy * 23 + i * 53 + 11) * (CHUNK_SIZE - 4));
+    const ly = 2 + Math.floor(hash2d(chunk.cx * 13 + i * 71 + 5, chunk.cy * 37 + i * 29) * (CHUNK_SIZE - 4));
     if (chunk.tiles[ly * CHUNK_SIZE + lx] !== 0) continue;
     const x = baseX + lx + 0.5;
     const y = baseY + ly + 0.5;
     if (isInsideQuarryHub(x, y) || isSpawnBlockedByProp(chunk, x, y)) continue;
     if (chunk.props.some((p) => p.solid && Math.hypot(p.x - x, p.y - y) < 1.2)) continue;
 
-    const roll = animalRand(chunk.cx * 59 + i * 17, chunk.cy * 83 + i * 31);
+    const roll = hash2d(chunk.cx * 59 + i * 17, chunk.cy * 83 + i * 31);
     const kind = roll < 0.5 ? 'rabbit' : roll < 0.8 ? 'squirrel' : 'turkey';
     const t = ANIMAL_TYPES[kind];
     const ang = roll * Math.PI * 2;
