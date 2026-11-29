@@ -554,6 +554,45 @@ function generateChunk(cx, cy) {
     return chunk;
   }
 
+  // OptiMax Wellness Clinic: a big-box store on US-278 turned implant clinic.
+  // The Act 2 boss (the Regional Manager) is spawned in its Executive Suite
+  // by main.js once all three Sync Relays are offline.
+  if (cx === CLINIC.cx && cy === CLINIC.cy) {
+    stampThinWallBuilding(chunk, {
+      id: 'optimax-clinic',
+      name: 'OptiMax Wellness Clinic',
+      category: 'commercial',
+      rooms: [
+        { name: 'Wellness Lobby', type: 'retail', x1: 1188, y1: 516, x2: 1211, y2: 526 },
+        { name: 'Implant Lab', type: 'retail', x1: 1188, y1: 527, x2: 1199, y2: 537 },
+        { name: 'Executive Suite', type: 'garage', x1: 1200, y1: 527, x2: 1211, y2: 537 }
+      ],
+      doorSpecs: [
+        { x: 1199, y: 516, side: 'N', state: 'unlocked', interior: false },
+        { x: 1193, y: 527, side: 'N', state: 'unlocked', interior: true },
+        { x: 1205, y: 527, side: 'N', state: 'unlocked', interior: true }
+      ],
+      seed: 0.77
+    });
+
+    addChunkLoot(chunk, 'clinic-detox-1', 1190.5, 535.5, makeLootDetox());
+    addChunkLoot(chunk, 'clinic-detox-2', 1192.5, 535.5, makeLootDetox());
+    addChunkLoot(chunk, 'clinic-detox-3', 1194.5, 535.5, makeLootDetox());
+    addChunkLoot(chunk, 'clinic-bandage', 1209.5, 518.5, {
+      name: 'Bandage', type: 'med', hunger: 0, hp: 40, color: '#f8fafc'
+    });
+    addChunkLoot(chunk, 'clinic-scrap', 1189.5, 518.5, {
+      name: 'Scrap Plating', type: 'convoy', value: 1, color: '#22d3ee'
+    });
+
+    addChunkZombie(chunk, 'z-clinic-1', 1194.5, 521.5, 2, false);
+    addChunkZombie(chunk, 'z-clinic-2', 1204.5, 521.5, 2, false);
+    addChunkZombie(chunk, 'z-clinic-3', 1196.5, 531.5, 2, false);
+    populateEnvironmentProps(chunk, 'highway_strip');
+    applyEditorOverridesToChunk(chunk);
+    return chunk;
+  }
+
   // 2. Rockmart Police Precinct (Multi-room station with Armory, Dispatch & Cells)
   if (cx === 35 && cy === 28) {
     stampThinWallBuilding(chunk, {
@@ -861,6 +900,32 @@ export function setSwarmReduction(fraction) {
     if (!chunk || !chunk.zombies) continue;
     chunk.zombies = chunk.zombies.filter((z) => z.isBoss || z.isWave || !isThinnedOut(z.id));
   }
+}
+
+export const CLINIC = {
+  cx: 37,
+  cy: 16,
+  x: 1199.5,
+  y: 526.5,
+  doorX: 1199.5,
+  doorY: 514.5,
+  bossX: 1206.5,
+  bossY: 532.5
+};
+
+function makeLootDetox() {
+  return { name: 'Neural Detox', type: 'detox', color: '#34d399' };
+}
+
+// Spawns a one-off Synced with custom stats (the Act 2 boss).
+export function spawnCustomSynced(id, x, y, stats) {
+  const chunk = getChunk(Math.floor(x / CHUNK_SIZE), Math.floor(y / CHUNK_SIZE));
+  if (!chunk || killedZombieIds.has(id)) return null;
+  addChunkZombie(chunk, id, x, y, 3, true, true);
+  const z = chunk.zombies.find((zz) => zz.id === id);
+  if (!z) return null;
+  Object.assign(z, stats, { maxHp: stats.hp });
+  return z;
 }
 
 // Spawns a Synced that is already hunting the player (used for relay waves).

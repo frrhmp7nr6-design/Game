@@ -156,6 +156,11 @@ async function runIsoWalk() {
         if (idx !== -1) c.zombies.splice(idx, 1);
       }
     },
+    onRemoteAct2Complete: function onRemoteAct2Complete() {
+      if (!mapMod.act2.started) mapMod.startAct2();
+      for (const t of mapMod.syncTowers) t.down = true;
+      finishAct2(false);
+    },
     onRemoteTower: function onRemoteTower(msg) {
       const tower = mapMod.syncTowers.find(function findTower(t) {
         return t.id === msg.id;
@@ -460,6 +465,9 @@ async function runIsoWalk() {
       const tower = getNearestStandingTower();
       if (tower) {
         targets.push({ x: tower.x, y: tower.y, isGarage: false, color: '#ef4444', label: 'RELAY' });
+      } else if (!mapMod.act2.complete) {
+        const clinic = chunksMod.CLINIC;
+        targets.push({ x: clinic.doorX, y: clinic.doorY, isGarage: false, color: '#a855f7', label: 'CLINIC' });
       }
     } else if (hauling || garage.points >= garage.targetPoints) {
       targets.push({ x: garage.x, y: garage.y, isGarage: true, color: '#4ade80', label: 'GARAGE' });
@@ -573,6 +581,123 @@ async function runIsoWalk() {
     );
   }
 
+  // ---- OptiMax Clinic boss: the Regional Manager ----
+  const BOSS_ID = 'boss-regional-manager';
+  const BOSS_STATS = {
+    kind: 'manager',
+    title: 'REGIONAL MANAGER',
+    hp: 1100,
+    speed: 1.9,
+    dmg: 24,
+    color: '#312e81',
+    scale: 1.7,
+    isBoss: true
+  };
+  let bossTimers = { intern: 6, meeting: 10, warned: false };
+  let act2Ending = false;
+
+  function allRelaysDown() {
+    return mapMod.syncTowers.every(function isDown(t) {
+      return t.down;
+    });
+  }
+
+  function findBoss() {
+    for (const c of activeChunks) {
+      for (const z of c.zombies) if (z.id === BOSS_ID) return z;
+    }
+    return null;
+  }
+
+  function updateBoss(dt) {
+    if (player.meetingTimer > 0) player.meetingTimer = Math.max(0, player.meetingTimer - dt);
+    if (!mapMod.act2.started || mapMod.act2.complete) return;
+    if (chunksMod.killedZombieIds.has(BOSS_ID)) {
+      finishAct2(true);
+      return;
+    }
+    if (!allRelaysDown()) return;
+    const clinic = chunksMod.CLINIC;
+    const nearClinic = Math.hypot(clinic.x - player.x, clinic.y - player.y) < 28;
+    let boss = findBoss();
+    if (!boss && nearClinic) {
+      boss = chunksMod.spawnCustomSynced(BOSS_ID, clinic.bossX, clinic.bossY, BOSS_STATS);
+      bossTimers = { intern: 6, meeting: 10, warned: false };
+      if (boss) invMod.showToast('The REGIONAL MANAGER looks up from a spreadsheet. "Let\'s circle back... on YOU."');
+    }
+    if (!boss || !boss.aggro) return;
+
+    // Calls in interns every 12s (max 6 alive).
+    bossTimers.intern -= dt;
+    if (bossTimers.intern <= 0) {
+      bossTimers.intern = 12;
+      let interns = 0;
+      for (const c of activeChunks) {
+        for (const z of c.zombies) if (z.isIntern) interns++;
+      }
+      for (let i = 0; i < 2 && interns < 6; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const x = boss.x + Math.cos(ang) * 2.5;
+        const y = boss.y + Math.sin(ang) * 2.5;
+        if (!mapMod.canWalkTo(x, y, 0.3, activeChunks)) continue;
+        const id = 'intern-' + Date.now() + '-' + i;
+        if (chunksMod.spawnHuntingSynced(id, x, y, 1, player.x, player.y)) {
+          for (const c of activeChunks) {
+            const z = c.zombies.find(function findIntern(zz) {
+              return zz.id === id;
+            });
+            if (z) z.isIntern = true;
+          }
+          interns++;
+        }
+      }
+      invMod.showToast('"Interns! Synergize!" Two interns rush in.');
+    }
+
+    // Mandatory meeting: a warning, then everyone within 7 tiles is slowed.
+    bossTimers.meeting -= dt;
+    if (bossTimers.meeting <= 1.5 && !bossTimers.warned) {
+      bossTimers.warned = true;
+      boss.meetingWarn = 1.5;
+      invMod.showToast('⚠ The Regional Manager is scheduling a MANDATORY MEETING... get distance!');
+    }
+    if (boss.meetingWarn > 0) boss.meetingWarn = Math.max(0, boss.meetingWarn - dt);
+    if (bossTimers.meeting <= 0) {
+      bossTimers.meeting = 15;
+      bossTimers.warned = false;
+      if (Math.hypot(boss.x - player.x, boss.y - player.y) < 7) {
+        player.meetingTimer = 3.5;
+        invMod.showToast('MANDATORY MEETING! You\'re stuck in a calendar invite (slowed).');
+      }
+    }
+  }
+
+  function finishAct2(byMe) {
+    if (mapMod.act2.complete || act2Ending) return;
+    act2Ending = true;
+    mapMod.act2.complete = true;
+    if (byMe) {
+      player.scrap = (player.scrap || 0) + 15;
+      invMod.giveOrDropItem(player, invMod.makeDetoxKit());
+      invMod.giveOrDropItem(player, invMod.makeDetoxKit());
+      netMod.broadcastWorldEvent({ kind: 'act2_complete' });
+    }
+    const h1 = gameOverEl.querySelector('h1');
+    h1.style.color = '#a855f7';
+    h1.textContent = 'ACT 2 COMPLETE: SIGNAL LOST';
+    gameOverEl.querySelector('p').textContent =
+      'The Regional Manager\'s quarterly targets will never be met. With the relays dark and the ' +
+      'OptiMax Clinic offline, the Synced across Rockmart stumble like a frozen video call. ' +
+      'The Iron Convoy can finally roll... toward the Perimeter Quarantine Wall.' +
+      (byMe ? ' (+15 Scrap, 2 Neural Detox kits)' : '');
+    const btn = gameOverEl.querySelector('button');
+    btn.textContent = 'Keep Roaming Rockmart';
+    btn.onclick = function closeAct2Ending() {
+      gameOverEl.classList.remove('show');
+    };
+    gameOverEl.classList.add('show');
+  }
+
   function countImplants() {
     return Object.values(player.implants).filter(Boolean).length;
   }
@@ -673,6 +798,7 @@ async function runIsoWalk() {
     }
     updateSignalPull(dt);
     updateJam(dt);
+    updateBoss(dt);
 
     if (nearCampfire && player.hp < player.maxHp) {
       const healRate = mapMod.campUpgrades.medicTent ? 9.0 : 4.5;
@@ -689,6 +815,7 @@ async function runIsoWalk() {
 
     if (isMoving) {
       let speed = player.isSprinting ? player.sprintSpeed : player.walkSpeed;
+      if (player.meetingTimer > 0) speed *= 0.45;
       if (player.carryingCrate) {
         speed *= player.archetype === 'scavenger' ? 0.85 : 0.65;
       }
@@ -795,7 +922,11 @@ async function runIsoWalk() {
       return t.down;
     }).length;
     const towersLeft = mapMod.syncTowers.length - towersDown;
-    missionPctEl.textContent = mapMod.act2.started
+    missionPctEl.textContent = mapMod.act2.complete
+      ? 'ACT 2 COMPLETE'
+      : mapMod.act2.started && towersLeft === 0
+      ? 'ACT 2 • BOSS: OPTIMAX CLINIC'
+      : mapMod.act2.started
       ? 'ACT 2 • ' + towersLeft + ' RELAYS LEFT'
       : garage.points + ' / ' + garage.targetPoints + ' SUPPLIES';
     specCountEl.textContent = garage.specialists + ' NPCs';
@@ -808,8 +939,12 @@ async function runIsoWalk() {
       ? '⚠ SIGNAL PULL +' + player.signalPull.toFixed(1) + '%/s assimilation — move away from the Relay!'
       : mapMod.act2.started && !mapMod.act2.campReached
       ? 'ACT 2: Follow the CAMP arrow to the convoy on US-278 (930, 530).'
+      : player.meetingTimer > 0
+      ? '⚠ STUCK IN A MANDATORY MEETING — slowed!'
+      : mapMod.act2.complete
+      ? 'ACT 2 COMPLETE! The road to the Perimeter Quarantine Wall is open... (Act 3 coming soon)'
       : mapMod.act2.started && towersLeft === 0
-      ? 'All Sync Relays offline! The Synced are thinning out. The OptiMax Clinic still broadcasts...'
+      ? 'All relays down! Raid the OptiMax Wellness Clinic (CLINIC arrow) and defeat the Regional Manager.'
       : mapMod.act2.started && invMod.hasJammer()
       ? 'Take your Signal Jammer to a RELAY and plant it (stand right next to the tower).'
       : mapMod.act2.started

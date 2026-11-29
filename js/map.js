@@ -50,7 +50,8 @@ export const quarryWorkbench = {
 // pulls implanted players toward assimilation.
 export const act2 = {
   started: false,
-  campReached: false
+  campReached: false,
+  complete: false
 };
 
 export const corridorCamp = {

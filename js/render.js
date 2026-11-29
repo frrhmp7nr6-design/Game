@@ -48,6 +48,7 @@ import {
 import { fxList } from './combat.js';
 import { sticks, MAX_STICK_R } from './input.js';
 import { remotePlayers } from './net.js';
+import { CLINIC } from './chunks.js';
 
 function getBldgWalls(b) {
   if (b.edgeWalls) return b.edgeWalls;
@@ -485,6 +486,25 @@ function drawZombie(ctx, z, camX, camY) {
     ctx.font = 'bold 9px monospace';
     ctx.textAlign = 'center';
     ctx.fillText('TARGET', pos.x, pos.y - 36 * s + bob);
+  }
+
+  if (z.title) {
+    ctx.fillStyle = '#e879f9';
+    ctx.font = 'bold 11px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(z.title, pos.x, pos.y - 58 * s + bob);
+  }
+  if (z.meetingWarn > 0) {
+    // Mandatory meeting wind-up: a pulsing ring the size of its 7-tile reach.
+    const t = 1 - z.meetingWarn / 1.5;
+    ctx.strokeStyle = 'rgba(250, 204, 21, ' + (0.4 + 0.4 * t) + ')';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(pos.x, pos.y, 7 * 32 * t + 10, 7 * 16 * t + 5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 10px -apple-system, sans-serif';
+    ctx.fillText('📅 MANDATORY MEETING', pos.x, pos.y - 70 * s + bob);
   }
 
   if (z.hp < z.maxHp) {
@@ -1112,6 +1132,10 @@ export function renderMinimap(mctx, player) {
     mctx.beginPath();
     mctx.arc((corridorCamp.x - startX) * scale, (corridorCamp.y - startY) * scale, 3, 0, Math.PI * 2);
     mctx.fill();
+    if (!act2.complete) {
+      mctx.fillStyle = '#a855f7';
+      mctx.fillRect((CLINIC.x - startX) * scale - 3, (CLINIC.y - startY) * scale - 3, 6, 6);
+    }
     for (const t of syncTowers) {
       mctx.fillStyle = t.down ? '#71717a' : '#ef4444';
       mctx.beginPath();
