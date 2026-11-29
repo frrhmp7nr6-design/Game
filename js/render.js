@@ -9,11 +9,9 @@ import {
   rotateCoords,
   worldToScreen,
   convoyGarage,
-  quarryWorkbench,
   quarryCampfire,
   rescueEvent,
   rescuedSpecialists,
-  getBuildingAt,
   isBuildingRevealed,
   getNearbyLootList
 } from './map.js';
@@ -28,6 +26,7 @@ import {
 } from './chunks.js';
 import {
   drawIsoBox,
+  drawExtrudedBlock,
   drawThinWall,
   drawEdgeDoor,
   drawInteriorProp,
@@ -62,11 +61,11 @@ function drawGroundTile(ctx, wx, wy, tileType, roadKind, camX, camY) {
   ctx.closePath();
 
   if (tileType === 4) {
-    ctx.fillStyle = '#0369a1';
+    ctx.fillStyle = ((wx + wy) & 1) === 0 ? '#0369a1' : '#0284c7';
   } else if (tileType === 3) {
     ctx.fillStyle = roadKind === 'freeway' || roadKind === 'highway' ? '#1e293b' : '#27303f';
   } else if (tileType === 5) {
-    ctx.fillStyle = '#78350f';
+    ctx.fillStyle = ((wx + wy) & 1) === 0 ? '#78350f' : '#854d0e';
   } else if (tileType === 1) {
     const checker = ((wx + wy) & 1) === 0;
     ctx.fillStyle = checker ? '#334155' : '#2c3849';
@@ -76,8 +75,12 @@ function drawGroundTile(ctx, wx, wy, tileType, roadKind, camX, camY) {
   }
   ctx.fill();
 
-  if (tileType === 3 && (roadKind === 'freeway' || roadKind === 'highway' || roadKind === 'avenue')) {
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+  if (tileType === 1) {
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.lineWidth = 0.75;
+    ctx.stroke();
+  } else if (tileType === 3 && (roadKind === 'freeway' || roadKind === 'highway' || roadKind === 'avenue')) {
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.42)';
     ctx.lineWidth = 1;
     ctx.stroke();
   }
@@ -88,24 +91,51 @@ function drawEnvProp(ctx, prop, camX, camY) {
     const pos = worldToScreen(prop.x, prop.y, camX, camY);
     const s = prop.scale || 1;
     ctx.save();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
     ctx.beginPath();
-    ctx.ellipse(pos.x, pos.y + 3, 12 * s, 6 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(pos.x, pos.y + 3, 13 * s, 6.5 * s, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#5c2d16';
     ctx.fillRect(pos.x - 2.5 * s, pos.y - 14 * s, 5 * s, 14 * s);
 
-    ctx.fillStyle = prop.kind === 'pine' ? '#15803d' : '#22c55e';
-    ctx.beginPath();
-    ctx.arc(pos.x, pos.y - 22 * s, 13 * s, 0, Math.PI * 2);
-    ctx.fill();
+    if (prop.kind === 'pine') {
+      ctx.fillStyle = '#14532d';
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y - 17 * s, 12 * s, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y - 25 * s, 9.5 * s, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y - 32 * s, 6.5 * s, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#166534';
+      ctx.beginPath();
+      ctx.arc(pos.x - 5 * s, pos.y - 20 * s, 9 * s, 0, Math.PI * 2);
+      ctx.arc(pos.x + 5 * s, pos.y - 20 * s, 9 * s, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y - 25 * s, 11 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   } else if (prop.kind === 'bush') {
     const pos = worldToScreen(prop.x, prop.y, camX, camY);
-    ctx.fillStyle = '#166534';
+    ctx.fillStyle = '#14532d';
     ctx.beginPath();
-    ctx.ellipse(pos.x, pos.y - 3, 9, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(pos.x, pos.y - 2, 10, 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#16a34a';
+    ctx.beginPath();
+    ctx.ellipse(pos.x - 2, pos.y - 4, 6, 3.5, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (prop.kind === 'rock') {
     drawIsoBox(ctx, prop.x - 0.35, prop.y - 0.35, prop.x + 0.35, prop.y + 0.35, 0, 10, camX, camY, {
@@ -114,9 +144,15 @@ function drawEnvProp(ctx, prop, camX, camY) {
       top: '#94a3b8'
     });
   } else if (prop.kind === 'car') {
-    drawIsoBox(ctx, prop.x - 1.0, prop.y - 0.55, prop.x + 1.0, prop.y + 0.55, 0, 14, camX, camY, {
-      left: prop.color || '#cbd5e1',
+    const bodyCol = prop.color || '#cbd5e1';
+    drawIsoBox(ctx, prop.x - 1.0, prop.y - 0.55, prop.x + 1.0, prop.y + 0.55, 0, 11, camX, camY, {
+      left: bodyCol,
       right: '#334155',
+      top: bodyCol
+    });
+    drawIsoBox(ctx, prop.x - 0.45, prop.y - 0.46, prop.x + 0.35, prop.y + 0.46, 11, 7, camX, camY, {
+      left: '#38bdf8',
+      right: '#0f172a',
       top: '#e2e8f0'
     });
   } else if (prop.kind === 'streetlight') {
@@ -171,28 +207,41 @@ function drawZombie(ctx, z, camX, camY) {
   ctx.ellipse(pos.x, pos.y + 3, 12 * s, 6 * s, 0, 0, Math.PI * 2);
   ctx.fill();
 
+  ctx.strokeStyle = z.hitFlash > 0 ? '#ffffff' : z.color || '#4d7c0f';
+  ctx.lineWidth = 3 * s;
+  ctx.beginPath();
+  ctx.moveTo(pos.x - 7 * s, pos.y - 15 * s + bob);
+  ctx.lineTo(pos.x + 9 * s, pos.y - 13 * s + bob);
+  ctx.stroke();
+
   ctx.fillStyle = z.hitFlash > 0 ? '#ffffff' : z.color || '#4d7c0f';
   ctx.beginPath();
-  ctx.ellipse(pos.x, pos.y - 12 * s + bob, 10 * s, 12 * s, 0, 0, Math.PI * 2);
+  ctx.ellipse(pos.x, pos.y - 12 * s + bob, 9 * s, 10 * s, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.fillStyle = z.hitFlash > 0 ? '#ffffff' : '#65a30d';
+  ctx.beginPath();
+  ctx.arc(pos.x, pos.y - 24 * s + bob, 6 * s, 0, Math.PI * 2);
+  ctx.fill();
   ctx.stroke();
 
   if (z.aggro) {
     ctx.fillStyle = '#ef4444';
     ctx.font = 'bold 12px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('!', pos.x, pos.y - 29 * s + bob);
+    ctx.fillText('!', pos.x, pos.y - 34 * s + bob);
   }
 
   if (z.hp < z.maxHp) {
     const bw = 24 * s;
     const pct = Math.max(0, z.hp / z.maxHp);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.fillRect(pos.x - bw / 2, pos.y - 35 * s, bw, 4);
+    ctx.fillRect(pos.x - bw / 2, pos.y - 40 * s, bw, 4);
     ctx.fillStyle = '#ef4444';
-    ctx.fillRect(pos.x - bw / 2, pos.y - 35 * s, bw * pct, 4);
+    ctx.fillRect(pos.x - bw / 2, pos.y - 40 * s, bw * pct, 4);
   }
   ctx.restore();
 }
@@ -201,15 +250,15 @@ function drawPlayer(ctx, player, camX, camY) {
   const pos = worldToScreen(player.x, player.y, camX, camY);
   ctx.save();
 
-  const coneLen = 78;
+  const coneLen = 84;
   const coneHalf = 0.42;
-  const grad = ctx.createRadialGradient(pos.x, pos.y - 10, 4, pos.x, pos.y - 10, coneLen);
-  grad.addColorStop(0, 'rgba(250, 204, 21, 0.34)');
+  const grad = ctx.createRadialGradient(pos.x, pos.y - 12, 4, pos.x, pos.y - 12, coneLen);
+  grad.addColorStop(0, 'rgba(250, 204, 21, 0.36)');
   grad.addColorStop(1, 'rgba(250, 204, 21, 0)');
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.moveTo(pos.x, pos.y - 10);
-  ctx.arc(pos.x, pos.y - 10, coneLen, player.angle - coneHalf, player.angle + coneHalf);
+  ctx.moveTo(pos.x, pos.y - 12);
+  ctx.arc(pos.x, pos.y - 12, coneLen, player.angle - coneHalf, player.angle + coneHalf);
   ctx.closePath();
   ctx.fill();
 
@@ -220,10 +269,25 @@ function drawPlayer(ctx, player, camX, camY) {
 
   ctx.fillStyle = player.hurtFlash > 0 ? '#ef4444' : '#38bdf8';
   ctx.beginPath();
-  ctx.ellipse(pos.x, pos.y - 13, 10.5, 13, 0, 0, Math.PI * 2);
+  ctx.ellipse(pos.x, pos.y - 12, 9.5, 11, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = player.hurtFlash > 0 ? '#fca5a5' : '#fde68a';
+  ctx.beginPath();
+  ctx.arc(pos.x, pos.y - 24, 6.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  const wx = pos.x + Math.cos(player.angle) * 14;
+  const wy = pos.y - 13 + Math.sin(player.angle) * 10;
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(pos.x, pos.y - 13);
+  ctx.lineTo(wx, wy);
   ctx.stroke();
 
   ctx.restore();
@@ -291,32 +355,50 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
   ctx.fillStyle = '#090d14';
   ctx.fillRect(0, 0, w, h);
 
-  // Sync camera directly to player coordinates so worldToScreen centers on the player
   camera.x = player.x;
   camera.y = player.y;
   const camX = camera.x;
   const camY = camera.y;
 
   const chunks = activeChunks && activeChunks.length > 0 ? activeChunks : getActiveFallback(player);
+  const drawables = [];
 
-  // 1. Ground tiles
   for (const c of chunks) {
     const baseX = c.cx * CHUNK_SIZE;
     const baseY = c.cy * CHUNK_SIZE;
     for (let ly = 0; ly < CHUNK_SIZE; ly++) {
       for (let lx = 0; lx < CHUNK_SIZE; lx++) {
         const idx = ly * CHUNK_SIZE + lx;
-        drawGroundTile(ctx, baseX + lx, baseY + ly, c.tiles[idx], c.roadKinds[idx], camX, camY);
+        const wx = baseX + lx;
+        const wy = baseY + ly;
+        const tType = c.tiles[idx];
+        drawGroundTile(ctx, wx, wy, tType, c.roadKinds[idx], camX, camY);
+
+        if (tType === 2) {
+          const r = rotateCoords(wx + 0.5, wy + 0.5);
+          drawables.push({
+            depth: r.rx + r.ry - 0.05,
+            draw: () =>
+              drawExtrudedBlock(ctx, wx, wy, camX, camY, 26, {
+                left: '#334155',
+                right: '#1e293b',
+                top: '#64748b'
+              })
+          });
+        }
       }
     }
   }
 
-  // Quarry Campfire & Convoy Garage markers when in range
   const campPos = worldToScreen(quarryCampfire.x, quarryCampfire.y, camX, camY);
   if (campPos.x > -60 && campPos.x < w + 60 && campPos.y > -60 && campPos.y < h + 60) {
+    ctx.fillStyle = 'rgba(251, 146, 60, 0.25)';
+    ctx.beginPath();
+    ctx.arc(campPos.x, campPos.y - 4, 16, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = '#fb923c';
     ctx.beginPath();
-    ctx.arc(campPos.x, campPos.y - 4, 7, 0, Math.PI * 2);
+    ctx.arc(campPos.x, campPos.y - 4, 6.5, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -328,8 +410,6 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
     ctx.fillText('IRON CONVOY', garPos.x, garPos.y - 16);
   }
 
-  // 2. Depth-sorted world entities (walls, doors, props, loot, zombies, player)
-  const drawables = [];
   const allBuildings = [];
 
   for (const c of chunks) {
@@ -460,11 +540,10 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
     } catch (_) {}
   }
 
-  // 3. Roof caps for buildings the player is not inside
   for (const b of allBuildings) {
     if (!isBuildingRevealed(b, player, chunks)) {
       try {
-        drawRoofCap(ctx, b, camX, camY);
+        drawRoofCap(ctx, b, camX, camY, player);
       } catch (_) {}
     }
   }
@@ -472,7 +551,6 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
   drawFx(ctx, camX, camY);
   drawVirtualSticks(ctx);
 
-  // Objective compass pointer
   if (objective) {
     const targetScreen = worldToScreen(objective.x, objective.y, camX, camY);
     const dx = targetScreen.x - w / 2;
@@ -549,7 +627,6 @@ export function renderMinimap(mctx, player) {
     }
   }
 
-  // Quarry ellipse outline
   mctx.strokeStyle = '#4ade80';
   mctx.lineWidth = 1;
   mctx.beginPath();
@@ -564,13 +641,11 @@ export function renderMinimap(mctx, player) {
   );
   mctx.stroke();
 
-  // Police Precinct marker (1125, 916)
   mctx.fillStyle = '#38bdf8';
   mctx.beginPath();
   mctx.arc((1125 - startX) * scale, (916 - startY) * scale, 2.5, 0, Math.PI * 2);
   mctx.fill();
 
-  // Active rescue flare
   if (rescueEvent && rescueEvent.active) {
     mctx.fillStyle = '#f472b6';
     mctx.beginPath();
@@ -578,7 +653,6 @@ export function renderMinimap(mctx, player) {
     mctx.fill();
   }
 
-  // Player dot
   const ppx = (player.x - startX) * scale;
   const ppy = (player.y - startY) * scale;
   mctx.fillStyle = '#ffffff';
