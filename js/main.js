@@ -596,8 +596,12 @@ async function runIsoWalk() {
     missionPctEl.textContent = garage.points + ' / ' + garage.targetPoints + ' SUPPLIES';
     specCountEl.textContent = garage.specialists + ' NPCs';
     scrapPill.textContent = (player.scrap || 0) + ' SCRAP';
-    missionSubEl.textContent =
-      totalCarried > 0
+    missionSubEl.textContent = garage.launched
+      ? 'Iron Convoy launched! Keep roaming Rockmart and rescuing survivors.'
+      : garage.points >= garage.targetPoints
+      ? 'Convoy loaded! Go to the Quarry Garage and tap LAUNCH CONVOY.' +
+        (garage.specialists === 0 ? ' (Rescue NPCs first to bring them along.)' : '')
+      : totalCarried > 0
         ? 'Hauling +' + totalCarried + ' supplies — return to Quarry Garage!' +
           (invMod.hasPoliceRadio() ? '' : ' · Police PD (1125, 916)')
         : 'Search Downtown (1125, 916) for Police Radios or scavenge supplies';
