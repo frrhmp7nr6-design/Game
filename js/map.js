@@ -1,4 +1,4 @@
-import { getTileAt, droppedLoot } from './chunks.js';
+import { getTileAt, droppedLoot, isInsideQuarryHub } from './chunks.js';
 
 export const WORLD_SIZE = 2048;
 export const CENTER = 1024;
@@ -43,6 +43,50 @@ export const quarryWorkbench = {
   y: QUARRY_Y - 3,
   built: false
 };
+
+// ---- Act 2: Signal Loss ----------------------------------------------------
+// Launching the convoy starts Act 2. The convoy parks at a camp on the US-278
+// Commercial Corridor, and three Sync Relay towers broadcast a signal that
+// pulls implanted players toward assimilation.
+export const act2 = {
+  started: false,
+  campReached: false
+};
+
+export const corridorCamp = {
+  x: 930,
+  y: 530,
+  radius: 8,
+  campfire: { x: 931, y: 532 },
+  convoy: { x: 926, y: 527 },
+  bench: { x: 934, y: 527, built: false }
+};
+
+export const TOWER_PULL_RADIUS = 60;
+export const syncTowers = [
+  { id: 'eastbrook', name: 'Eastbrook Relay', x: 1610, y: 790, down: false },
+  { id: 'cedar', name: 'Cedar Valley Relay', x: 640, y: 1480, down: false },
+  { id: 'corridor', name: 'US-278 Relay', x: 1500, y: 520, down: false }
+];
+
+export function isInsideCorridorCamp(x, y) {
+  return act2.started && Math.hypot(x - corridorCamp.x, y - corridorCamp.y) <= corridorCamp.radius;
+}
+
+// Places the Synced won't enter and won't attack you in.
+export function isInsideSafeZone(x, y) {
+  return isInsideQuarryHub(x, y) || isInsideCorridorCamp(x, y);
+}
+
+export function startAct2() {
+  if (act2.started) return false;
+  act2.started = true;
+  convoyGarage.launched = true;
+  // The convoy now lives at the Corridor camp; loading supplies happens there.
+  convoyGarage.x = corridorCamp.convoy.x;
+  convoyGarage.y = corridorCamp.convoy.y;
+  return true;
+}
 
 export const quarryCampfire = {
   x: QUARRY_X + 1,

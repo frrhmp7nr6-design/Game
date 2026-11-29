@@ -156,12 +156,15 @@ async function runIsoWalk() {
       }
     },
     onRemoteBench: function onRemoteBench(msg) {
-      const bench = mapMod.quarryWorkbench;
+      const atCamp = msg.site === 'camp';
+      const bench = atCamp ? mapMod.corridorCamp.bench : mapMod.quarryWorkbench;
       if (bench.built || typeof msg.x !== 'number' || typeof msg.y !== 'number') return;
       bench.x = msg.x;
       bench.y = msg.y;
       bench.built = true;
-      invMod.showToast('A teammate built a Workbench at the Quarry!');
+      invMod.showToast(
+        atCamp ? 'A teammate built a Workbench at the Corridor camp!' : 'A teammate built a Workbench at the Quarry!'
+      );
     },
     onRemoteConvoy: function onRemoteConvoy(msg) {
       if (typeof msg.points === 'number' && msg.points > mapMod.convoyGarage.points) {
@@ -173,7 +176,8 @@ async function runIsoWalk() {
       }
       if (msg.launched && !mapMod.convoyGarage.launched) {
         mapMod.convoyGarage.launched = true;
-        invMod.showToast('IRON CONVOY LAUNCHED! Act 1 Complete!');
+        mapMod.startAct2();
+        invMod.showToast('Teammate launched the Iron Convoy! ACT 2: follow the CAMP arrow to US-278.');
       }
     }
   });
@@ -295,13 +299,18 @@ async function runIsoWalk() {
         specialists: garage.specialists,
         launched: true
       });
+      mapMod.startAct2();
       gameOverEl.querySelector('h1').style.color = '#4ade80';
-      gameOverEl.querySelector('h1').textContent = 'IRON CONVOY LAUNCHED!';
+      gameOverEl.querySelector('h1').textContent = 'ACT 1 COMPLETE';
       gameOverEl.querySelector('p').textContent =
-        'Act 1 Complete! Departed with ' + garage.specialists + ' Specialists.';
-      gameOverEl.querySelector('button').textContent = 'Continue Roaming Act 1';
-      gameOverEl.querySelector('button').onclick = function resumeAct1() {
+        'The Iron Convoy rolled out with ' +
+        garage.specialists +
+        ' Specialists... then stalled on the US-278 Corridor. Sync Relay towers are ' +
+        'jamming the road with an "always-on productivity update". Meet the convoy at its new camp.';
+      gameOverEl.querySelector('button').textContent = 'Begin Act 2: Signal Loss';
+      gameOverEl.querySelector('button').onclick = function beginAct2() {
         gameOverEl.classList.remove('show');
+        invMod.showToast('ACT 2: Follow the CAMP arrow to the convoy on US-278.');
       };
       gameOverEl.classList.add('show');
       return;
@@ -319,7 +328,33 @@ async function runIsoWalk() {
     invMod.showToast('Loaded +' + added + ' Convoy Supplies & +' + added * 2 + ' Scrap!');
   }
 
+  // Each safe zone (Quarry, and the Corridor camp in Act 2) can hold one
+  // player-built workbench.
+  function getBenchSites() {
+    const sites = [
+      {
+        site: 'quarry',
+        bench: mapMod.quarryWorkbench,
+        playerInside: chunksMod.isInsideQuarryHub(player.x, player.y),
+        contains: chunksMod.isInsideQuarryHub
+      }
+    ];
+    if (mapMod.act2.started) {
+      sites.push({
+        site: 'camp',
+        bench: mapMod.corridorCamp.bench,
+        playerInside: mapMod.isInsideCorridorCamp(player.x, player.y),
+        contains: mapMod.isInsideCorridorCamp
+      });
+    }
+    return sites;
+  }
+
   function buildWorkbench() {
+    const target = getBenchSites().find(function findBuildable(s) {
+      return s.playerInside && !s.bench.built;
+    });
+    if (!target) return;
     const cost = mapMod.BENCH_BUILD_COST;
     if ((player.scrap || 0) < cost) {
       invMod.showToast('Need ' + cost + ' Scrap to build a Workbench! Load supplies into the convoy.');
@@ -329,16 +364,15 @@ async function runIsoWalk() {
     // spot is blocked.
     let bx = player.x + Math.cos(player.angle) * 1.3;
     let by = player.y + Math.sin(player.angle) * 1.3;
-    if (!chunksMod.isInsideQuarryHub(bx, by) || !mapMod.canWalkTo(bx, by, 0.4, activeChunks)) {
+    if (!target.contains(bx, by) || !mapMod.canWalkTo(bx, by, 0.4, activeChunks)) {
       bx = player.x;
       by = player.y;
     }
     player.scrap -= cost;
-    const bench = mapMod.quarryWorkbench;
-    bench.x = bx;
-    bench.y = by;
-    bench.built = true;
-    netMod.broadcastWorldEvent({ kind: 'bench', x: bx, y: by });
+    target.bench.x = bx;
+    target.bench.y = by;
+    target.bench.built = true;
+    netMod.broadcastWorldEvent({ kind: 'bench', site: target.site, x: bx, y: by });
     invMod.showToast('Workbench built! Craft gear and implants here.');
   }
 
@@ -406,7 +440,16 @@ async function runIsoWalk() {
       invMod.inventory.some(function checkConvoy(i) {
         return i.type === 'convoy';
       });
-    if (hauling || garage.points >= garage.targetPoints) {
+    if (mapMod.act2.started) {
+      const camp = mapMod.corridorCamp;
+      if (!mapMod.act2.campReached || hauling) {
+        targets.push({ x: camp.x, y: camp.y, isGarage: true, color: '#4ade80', label: 'CAMP' });
+      }
+      const tower = getNearestStandingTower();
+      if (tower) {
+        targets.push({ x: tower.x, y: tower.y, isGarage: false, color: '#ef4444', label: 'RELAY' });
+      }
+    } else if (hauling || garage.points >= garage.targetPoints) {
       targets.push({ x: garage.x, y: garage.y, isGarage: true, color: '#4ade80', label: 'GARAGE' });
     }
     if (!invMod.hasPoliceRadio()) {
@@ -418,6 +461,51 @@ async function runIsoWalk() {
       for (const t of targets) t.dist = Math.hypot(t.x - player.x, t.y - player.y);
     }
     return targets;
+  }
+
+  function getNearestStandingTower() {
+    let best = null;
+    let bestDist = Infinity;
+    for (const t of mapMod.syncTowers) {
+      if (t.down) continue;
+      const d = Math.hypot(t.x - player.x, t.y - player.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = t;
+      }
+    }
+    return best;
+  }
+
+  function countImplants() {
+    return Object.values(player.implants).filter(Boolean).length;
+  }
+
+  // Standing relays pull implanted players toward assimilation: stronger the
+  // closer you are and the more implants you carry. No implants, no pull.
+  let wasInSignal = false;
+  function updateSignalPull(dt) {
+    player.signalPull = 0;
+    if (!mapMod.act2.started) return;
+    let strength = 0;
+    for (const t of mapMod.syncTowers) {
+      if (t.down) continue;
+      const d = Math.hypot(t.x - player.x, t.y - player.y);
+      if (d < mapMod.TOWER_PULL_RADIUS) strength = Math.max(strength, 1 - d / mapMod.TOWER_PULL_RADIUS);
+    }
+    const inSignal = strength > 0;
+    const implants = countImplants();
+    if (inSignal && !wasInSignal) {
+      invMod.showToast(
+        implants > 0
+          ? 'SIGNAL PULL! Your implants are syncing with the Relay. Get clear!'
+          : 'Sync Relay signal detected. With no implants, it can\'t reach you.'
+      );
+    }
+    wasInSignal = inSignal;
+    if (!inSignal || implants === 0) return;
+    player.signalPull = (0.25 + strength * 0.75) * implants;
+    player.assimilation = Math.min(100, player.assimilation + player.signalPull * dt);
   }
 
   function getNearestSupplyTarget() {
@@ -473,8 +561,16 @@ async function runIsoWalk() {
       player.hunger - (player.isSprinting ? 0.95 : isMoving ? 0.45 : 0.2) * dt
     );
 
+    const campFire = mapMod.corridorCamp.campfire;
     const nearCampfire =
-      Math.hypot(mapMod.quarryCampfire.x - player.x, mapMod.quarryCampfire.y - player.y) < 3.2;
+      Math.hypot(mapMod.quarryCampfire.x - player.x, mapMod.quarryCampfire.y - player.y) < 3.2 ||
+      (mapMod.act2.started && Math.hypot(campFire.x - player.x, campFire.y - player.y) < 3.2);
+
+    if (mapMod.act2.started && !mapMod.act2.campReached && mapMod.isInsideCorridorCamp(player.x, player.y)) {
+      mapMod.act2.campReached = true;
+      invMod.showToast('Convoy camp secured! The campfire heals, and you can build a Workbench here.');
+    }
+    updateSignalPull(dt);
 
     if (nearCampfire && player.hp < player.maxHp) {
       const healRate = mapMod.campUpgrades.medicTent ? 9.0 : 4.5;
@@ -593,10 +689,22 @@ async function runIsoWalk() {
       }, 0);
     const totalCarried = bagPts + (player.carryingCrate ? player.carryingCrate.value || 4 : 0);
 
-    missionPctEl.textContent = garage.points + ' / ' + garage.targetPoints + ' SUPPLIES';
+    const towersDown = mapMod.syncTowers.filter(function isDown(t) {
+      return t.down;
+    }).length;
+    const towersLeft = mapMod.syncTowers.length - towersDown;
+    missionPctEl.textContent = mapMod.act2.started
+      ? 'ACT 2 • ' + towersLeft + ' RELAYS LEFT'
+      : garage.points + ' / ' + garage.targetPoints + ' SUPPLIES';
     specCountEl.textContent = garage.specialists + ' NPCs';
     scrapPill.textContent = (player.scrap || 0) + ' SCRAP';
-    missionSubEl.textContent = garage.launched
+    missionSubEl.textContent = player.signalPull > 0
+      ? '⚠ SIGNAL PULL +' + player.signalPull.toFixed(1) + '%/s assimilation — move away from the Relay!'
+      : mapMod.act2.started && !mapMod.act2.campReached
+      ? 'ACT 2: Follow the CAMP arrow to the convoy on US-278 (930, 530).'
+      : mapMod.act2.started
+      ? 'Scout the ' + towersLeft + ' Sync Relays (RELAY arrow). Implants make their signal pull you in.'
+      : garage.launched
       ? 'Iron Convoy launched! Keep roaming Rockmart and rescuing survivors.'
       : garage.points >= garage.targetPoints
       ? 'Convoy loaded! Go to the Quarry Garage and tap LAUNCH CONVOY.' +
@@ -605,15 +713,20 @@ async function runIsoWalk() {
         ? 'Hauling +' + totalCarried + ' supplies — return to Quarry Garage!' +
           (invMod.hasPoliceRadio() ? '' : ' · Police PD (1125, 916)')
         : 'Search Downtown (1125, 916) for Police Radios or scavenge supplies';
-    missionFillEl.style.width = (garage.points / garage.targetPoints) * 100 + '%';
+    missionFillEl.style.width =
+      (mapMod.act2.started
+        ? (towersDown / mapMod.syncTowers.length) * 100
+        : (garage.points / garage.targetPoints) * 100) + '%';
 
     canRescueNow =
       ev.active && !ev.following && Math.hypot(ev.x - player.x, ev.y - player.y) < 1.8;
-    nearWorkbench =
-      mapMod.quarryWorkbench.built &&
-      Math.hypot(mapMod.quarryWorkbench.x - player.x, mapMod.quarryWorkbench.y - player.y) < 2.2;
-    canBuildBench =
-      !mapMod.quarryWorkbench.built && chunksMod.isInsideQuarryHub(player.x, player.y);
+    const benchSites = getBenchSites();
+    nearWorkbench = benchSites.some(function isNearBench(s) {
+      return s.bench.built && Math.hypot(s.bench.x - player.x, s.bench.y - player.y) < 2.2;
+    });
+    canBuildBench = benchSites.some(function isBuildable(s) {
+      return s.playerInside && !s.bench.built;
+    });
 
     if (canRescueNow) {
       specialBtn.innerHTML = 'RESCUE<br/>NPC';
@@ -660,7 +773,7 @@ async function runIsoWalk() {
     }
 
     const distG = Math.hypot(garage.x - player.x, garage.y - player.y);
-    if (distG <= 2.4 && (totalCarried > 0 || garage.points >= garage.targetPoints)) {
+    if (distG <= 2.4 && (totalCarried > 0 || (garage.points >= garage.targetPoints && !garage.launched))) {
       repairBtn.innerHTML =
         garage.points >= garage.targetPoints ? 'LAUNCH<br/>CONVOY' : 'LOAD<br/>CONVOY';
       repairBtn.classList.add('visible');
@@ -695,8 +808,9 @@ async function runIsoWalk() {
     stamVal.textContent = Math.ceil(player.stamina) + '%';
     foodVal.textContent = Math.ceil(player.hunger) + '%';
     assimFill.style.width = Math.min(100, player.assimilation) + '%';
-    assimFill.style.background = player.assimilation >= 75 ? '#ec4899' : '#a855f7';
-    assimVal.textContent = Math.round(player.assimilation) + '%';
+    const pulsing = player.signalPull > 0 && Math.floor(performance.now() / 300) % 2 === 0;
+    assimFill.style.background = pulsing ? '#f43f5e' : player.assimilation >= 75 ? '#ec4899' : '#a855f7';
+    assimVal.textContent = (player.signalPull > 0 ? '▲ ' : '') + Math.round(player.assimilation) + '%';
     coordsEl.style.color = zone.color;
     coordsEl.textContent = zone.name + ' • ' + Math.floor(player.x) + ',' + Math.floor(player.y);
   }

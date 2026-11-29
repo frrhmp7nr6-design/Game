@@ -11,6 +11,9 @@ import {
   convoyGarage,
   quarryCampfire,
   quarryWorkbench,
+  act2,
+  corridorCamp,
+  syncTowers,
   rescueEvent,
   rescuedSpecialists,
   isBuildingRevealed,
@@ -598,16 +601,37 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
     }
   }
 
-  const campPos = worldToScreen(quarryCampfire.x, quarryCampfire.y, camX, camY);
-  if (campPos.x > -60 && campPos.x < w + 60 && campPos.y > -60 && campPos.y < h + 60) {
-    ctx.fillStyle = 'rgba(251, 146, 60, 0.25)';
+  const fires = [quarryCampfire];
+  if (act2.started) fires.push(corridorCamp.campfire);
+  for (const fire of fires) {
+    const campPos = worldToScreen(fire.x, fire.y, camX, camY);
+    if (campPos.x > -60 && campPos.x < w + 60 && campPos.y > -60 && campPos.y < h + 60) {
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.25)';
+      ctx.beginPath();
+      ctx.arc(campPos.x, campPos.y - 4, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fb923c';
+      ctx.beginPath();
+      ctx.arc(campPos.x, campPos.y - 4, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (act2.started) {
+    // Faint ring marking the camp's safe boundary.
+    const c = corridorCamp;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.35)';
+    ctx.setLineDash([6, 6]);
     ctx.beginPath();
-    ctx.arc(campPos.x, campPos.y - 4, 16, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fb923c';
-    ctx.beginPath();
-    ctx.arc(campPos.x, campPos.y - 4, 6.5, 0, Math.PI * 2);
-    ctx.fill();
+    for (let i = 0; i <= 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      const p = worldToScreen(c.x + Math.cos(a) * c.radius, c.y + Math.sin(a) * c.radius, camX, camY);
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 
   const garPos = worldToScreen(convoyGarage.x, convoyGarage.y, camX, camY);
@@ -615,7 +639,7 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
     ctx.fillStyle = '#4ade80';
     ctx.font = 'bold 10px -apple-system, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('IRON CONVOY', garPos.x, garPos.y - 16);
+    ctx.fillText('IRON CONVOY', garPos.x, garPos.y - (act2.started ? 40 : 16));
   }
 
   // Per-building visibility: closed buildings hide their interior; a building
@@ -762,26 +786,75 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
     });
   }
 
-  if (quarryWorkbench.built) {
-    const bench = {
-      kind: 'workbench',
-      x: quarryWorkbench.x - 0.8,
-      y: quarryWorkbench.y - 0.4,
-      w: 1.6,
-      d: 0.8
-    };
-    const r = rotateCoords(quarryWorkbench.x, quarryWorkbench.y);
+  for (const wb of [quarryWorkbench, corridorCamp.bench]) {
+    if (!wb.built) continue;
+    const bench = { kind: 'workbench', x: wb.x - 0.8, y: wb.y - 0.4, w: 1.6, d: 0.8 };
+    const r = rotateCoords(wb.x, wb.y);
     drawables.push({
       depth: r.rx + r.ry,
       draw: () => {
         drawInteriorProp(ctx, bench, camX, camY);
-        const p = worldToScreen(quarryWorkbench.x, quarryWorkbench.y, camX, camY);
+        const p = worldToScreen(wb.x, wb.y, camX, camY);
         ctx.fillStyle = '#fbbf24';
         ctx.font = 'bold 10px -apple-system, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('WORKBENCH', p.x, p.y - 26);
       }
     });
+  }
+
+  if (act2.started) {
+    // The parked Iron Convoy truck at the Corridor camp.
+    const cv = corridorCamp.convoy;
+    const r = rotateCoords(cv.x, cv.y);
+    drawables.push({
+      depth: r.rx + r.ry,
+      draw: () => {
+        drawIsoBox(ctx, cv.x - 1.6, cv.y - 0.6, cv.x + 0.6, cv.y + 0.6, 0, 22, camX, camY, {
+          left: '#3f6212',
+          right: '#365314',
+          top: '#4d7c0f'
+        });
+        drawIsoBox(ctx, cv.x + 0.6, cv.y - 0.55, cv.x + 1.5, cv.y + 0.55, 0, 16, camX, camY, {
+          left: '#334155',
+          right: '#1e293b',
+          top: '#475569'
+        });
+      }
+    });
+
+    const blink = Math.floor(performance.now() / 450) % 2 === 0;
+    for (const t of syncTowers) {
+      const tp = worldToScreen(t.x, t.y, camX, camY);
+      if (tp.x < -120 || tp.x > w + 120 || tp.y < -260 || tp.y > h + 120) continue;
+      const tr = rotateCoords(t.x, t.y);
+      drawables.push({
+        depth: tr.rx + tr.ry,
+        draw: () => {
+          const pal = t.down
+            ? { left: '#3f3f46', right: '#27272a', top: '#52525b' }
+            : { left: '#475569', right: '#334155', top: '#64748b' };
+          drawIsoBox(ctx, t.x - 0.7, t.y - 0.7, t.x + 0.7, t.y + 0.7, 0, 18, camX, camY, pal);
+          drawIsoBox(ctx, t.x - 0.25, t.y - 0.25, t.x + 0.25, t.y + 0.25, 18, 150, camX, camY, pal);
+          const p = worldToScreen(t.x, t.y, camX, camY);
+          if (!t.down) {
+            ctx.fillStyle = blink ? '#ef4444' : '#7f1d1d';
+            ctx.beginPath();
+            ctx.arc(p.x, p.y - 172, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(239, 68, 68, ' + (blink ? 0.5 : 0.2) + ')';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y - 172, 16, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.fillStyle = t.down ? '#a1a1aa' : '#fca5a5';
+          ctx.font = 'bold 10px -apple-system, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(t.name.toUpperCase() + (t.down ? ' (OFFLINE)' : ''), p.x, p.y - 190);
+        }
+      });
+    }
   }
 
   for (const npc of rescuedSpecialists) {
@@ -940,14 +1013,23 @@ export function renderMinimap(mctx, player) {
   mctx.arc((1125 - startX) * scale, (916 - startY) * scale, 2.5, 0, Math.PI * 2);
   mctx.fill();
 
-  if (quarryWorkbench.built) {
+  for (const wb of [quarryWorkbench, corridorCamp.bench]) {
+    if (!wb.built) continue;
     mctx.fillStyle = '#fbbf24';
-    mctx.fillRect(
-      (quarryWorkbench.x - startX) * scale - 2,
-      (quarryWorkbench.y - startY) * scale - 2,
-      4,
-      4
-    );
+    mctx.fillRect((wb.x - startX) * scale - 2, (wb.y - startY) * scale - 2, 4, 4);
+  }
+
+  if (act2.started) {
+    mctx.fillStyle = '#4ade80';
+    mctx.beginPath();
+    mctx.arc((corridorCamp.x - startX) * scale, (corridorCamp.y - startY) * scale, 3, 0, Math.PI * 2);
+    mctx.fill();
+    for (const t of syncTowers) {
+      mctx.fillStyle = t.down ? '#71717a' : '#ef4444';
+      mctx.beginPath();
+      mctx.arc((t.x - startX) * scale, (t.y - startY) * scale, 3, 0, Math.PI * 2);
+      mctx.fill();
+    }
   }
 
   if (rescueEvent && rescueEvent.active) {

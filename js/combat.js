@@ -1,4 +1,4 @@
-import { canWalkTo, worldToScreen } from './map.js';
+import { canWalkTo, worldToScreen, isInsideSafeZone } from './map.js';
 import { isInsideQuarryHub, killedZombieIds, droppedLoot, ANIMAL_TYPES } from './chunks.js';
 import { dropHeavyCrate, showToast } from './inventory.js';
 import { broadcastWorldEvent } from './net.js';
@@ -314,7 +314,7 @@ export function updateCombat(dt, player, activeChunks) {
     if (fxList[i].life <= 0) fxList.splice(i, 1);
   }
 
-  const playerInSafeHub = isInsideQuarryHub(player.x, player.y);
+  const playerInSafeHub = isInsideSafeZone(player.x, player.y);
 
   if (!playerInSafeHub && !player.dead && player.attackTimer === 0) {
     performAttack(player, activeChunks, true);
@@ -391,8 +391,8 @@ export function updateCombat(dt, player, activeChunks) {
 
           const nx = z.x + Math.cos(ang) * z.speed * dt;
           const ny = z.y + Math.sin(ang) * z.speed * dt;
-          if (!isInsideQuarryHub(nx, z.y) && canWalkTo(nx, z.y, 0.26, activeChunks)) z.x = nx;
-          if (!isInsideQuarryHub(z.x, ny) && canWalkTo(z.x, ny, 0.26, activeChunks)) z.y = ny;
+          if (!isInsideSafeZone(nx, z.y) && canWalkTo(nx, z.y, 0.26, activeChunks)) z.x = nx;
+          if (!isInsideSafeZone(z.x, ny) && canWalkTo(z.x, ny, 0.26, activeChunks)) z.y = ny;
         } else if (dist <= 0.85 && z.attackCd === 0 && canSeePlayer) {
           const hitDmg = z.dmg || 12;
           player.hp = Math.max(0, player.hp - hitDmg);
@@ -425,12 +425,12 @@ export function updateCombat(dt, player, activeChunks) {
 
         const nx = z.x + Math.cos(wAng) * wanderSpeed * dt;
         const ny = z.y + Math.sin(wAng) * wanderSpeed * dt;
-        if (!isInsideQuarryHub(nx, z.y) && canWalkTo(nx, z.y, 0.26, activeChunks)) {
+        if (!isInsideSafeZone(nx, z.y) && canWalkTo(nx, z.y, 0.26, activeChunks)) {
           z.x = nx;
         } else {
           z.wanderAng = wAng + Math.PI * 0.65;
         }
-        if (!isInsideQuarryHub(z.x, ny) && canWalkTo(z.x, ny, 0.26, activeChunks)) {
+        if (!isInsideSafeZone(z.x, ny) && canWalkTo(z.x, ny, 0.26, activeChunks)) {
           z.y = ny;
         } else {
           z.wanderAng = wAng - Math.PI * 0.65;
