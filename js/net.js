@@ -66,7 +66,7 @@ export function initNetwork(player, callbacks) {
       callbacks.onRemoteDoor(payload);
     } else if (payload.kind === 'loot' && callbacks.onRemoteLoot) {
       callbacks.onRemoteLoot(payload);
-    } else if (payload.kind === 'zkill' && callbacks.onRemoteZombieKill) {
+    } else if ((payload.kind === 'zombie_kill' || payload.kind === 'zkill') && callbacks.onRemoteZombieKill) {
       callbacks.onRemoteZombieKill(payload);
     } else if (payload.kind === 'convoy' && callbacks.onRemoteConvoy) {
       callbacks.onRemoteConvoy(payload);
