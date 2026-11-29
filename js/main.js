@@ -25,7 +25,6 @@ const missionSubEl = document.getElementById('mission-sub');
 const missionFillEl = document.getElementById('mission-fill');
 const gameOverEl = document.getElementById('gameover');
 
-const MODULE_VER = '20261128e';
 
 function showLoopError(label, err) {
   const dpr = window.devicePixelRatio || 1;
@@ -49,15 +48,18 @@ function showLoopError(label, err) {
 }
 
 async function runIsoWalk() {
-  const q = `?v=${MODULE_VER}`;
-  const mapMod = await import(`./map.js${q}`);
-  const chunksMod = await import(`./chunks.js${q}`);
-  const editorMod = await import(`./editor.js${q}`);
-  const inputMod = await import(`./input.js${q}`);
-  const invMod = await import(`./inventory.js${q}`);
-  const combatMod = await import(`./combat.js${q}`);
-  const renderMod = await import(`./render.js${q}`);
-  const netMod = await import(`./net.js${q}`);
+  // Load each module exactly once (same URL everywhere). Adding ?v= here made
+  // the browser create second copies of modules imported elsewhere, so state
+  // like the touch sticks never reached the renderer. Freshness is handled by
+  // the service worker (sw.js), which always revalidates with the server.
+  const mapMod = await import('./map.js');
+  const chunksMod = await import('./chunks.js');
+  const editorMod = await import('./editor.js');
+  const inputMod = await import('./input.js');
+  const invMod = await import('./inventory.js');
+  const combatMod = await import('./combat.js');
+  const renderMod = await import('./render.js');
+  const netMod = await import('./net.js');
 
   function handleResize() {
     const dpr = window.devicePixelRatio || 1;
@@ -392,12 +394,9 @@ async function runIsoWalk() {
       ev.radioPingTimer = Math.max(0, ev.radioPingTimer - dt);
     }
 
+    // Keyboard sticks are translated into these same values in input.js.
     let sx = inputMod.sticks.move.dx;
     let sy = inputMod.sticks.move.dy;
-    if (inputMod.keys['w'] || inputMod.keys['arrowup']) sy -= 1;
-    if (inputMod.keys['s'] || inputMod.keys['arrowdown']) sy += 1;
-    if (inputMod.keys['a'] || inputMod.keys['arrowleft']) sx -= 1;
-    if (inputMod.keys['d'] || inputMod.keys['arrowright']) sx += 1;
 
     const isMoving = Math.hypot(sx, sy) > 0.1;
     const wantsSprint = !player.carryingCrate && (inputMod.sprintHeld || inputMod.keys['shift']);

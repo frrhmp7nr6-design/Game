@@ -159,9 +159,48 @@ export function initInput(canvas, player, callbacks = {}) {
   canvas.addEventListener('pointerup', handlePointerEnd);
   canvas.addEventListener('pointercancel', handlePointerEnd);
 
+  // --- Desktop iPad emulator ---
+  // WASD = left thumbstick, Arrow keys = right thumbstick. They drive the same
+  // stick objects a real thumb does, anchored where thumbs rest on a landscape
+  // iPad, so desktop testing behaves like the iPad. Left mouse = a finger
+  // (handled by the pointer events above).
+  const KB_STICKS = {
+    move: { id: 'kb-move', up: 'w', down: 's', left: 'a', right: 'd' },
+    look: { id: 'kb-look', up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright' }
+  };
+  const updateKeyboardSticks = () => {
+    for (const side of ['move', 'look']) {
+      const map = KB_STICKS[side];
+      let x = 0;
+      let y = 0;
+      if (keys[map.up]) y -= 1;
+      if (keys[map.down]) y += 1;
+      if (keys[map.left]) x -= 1;
+      if (keys[map.right]) x += 1;
+      const st = sticks[side];
+      const active = x !== 0 || y !== 0;
+      if (active && (st.id === null || st.id === map.id)) {
+        const len = Math.hypot(x, y);
+        const inset = Math.max(110, window.innerWidth * 0.12);
+        st.id = map.id;
+        st.sx = side === 'move' ? inset : window.innerWidth - inset;
+        st.sy = window.innerHeight - 140;
+        st.dx = x / len;
+        st.dy = y / len;
+        if (side === 'look') player.angle = Math.atan2(st.dy, st.dx);
+      } else if (!active && st.id === map.id) {
+        st.id = null;
+        st.dx = 0;
+        st.dy = 0;
+      }
+    }
+  };
+
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
+    if (k.startsWith('arrow')) e.preventDefault();
     keys[k] = true;
+    updateKeyboardSticks();
     if (k === ' ' && player.started && !player.dead) {
       e.preventDefault();
       performAttack(player, [], false);
@@ -170,6 +209,7 @@ export function initInput(canvas, player, callbacks = {}) {
 
   window.addEventListener('keyup', (e) => {
     keys[e.key.toLowerCase()] = false;
+    updateKeyboardSticks();
   });
 
   window.addEventListener('blur', () => {
