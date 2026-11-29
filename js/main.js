@@ -25,7 +25,7 @@ const missionSubEl = document.getElementById('mission-sub');
 const missionFillEl = document.getElementById('mission-fill');
 const gameOverEl = document.getElementById('gameover');
 
-const MODULE_VER = '20261128b';
+const MODULE_VER = '20261128e';
 
 function showLoopError(label, err) {
   const dpr = window.devicePixelRatio || 1;
@@ -34,16 +34,17 @@ function showLoopError(label, err) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#090d14';
   ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+  const textX = 165;
   ctx.fillStyle = '#f87171';
   ctx.font = 'bold 14px monospace';
   ctx.textAlign = 'left';
-  ctx.fillText(label, 20, 155);
+  ctx.fillText(label, textX, 155);
   ctx.fillStyle = '#e2e8f0';
   ctx.font = '12px monospace';
   const msg = String(err && err.stack ? err.stack : err);
   const rows = msg.split('\n').slice(0, 12);
   for (let i = 0; i < rows.length; i++) {
-    ctx.fillText(rows[i].slice(0, 96), 20, 180 + i * 18);
+    ctx.fillText(rows[i].slice(0, 86), textX, 180 + i * 18);
   }
 }
 
