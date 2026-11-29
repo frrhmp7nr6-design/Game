@@ -1,7 +1,6 @@
 import {
   TILE_W,
   TILE_H,
-  CENTER,
   QUARRY_X,
   QUARRY_Y,
   QUARRY_RX,
@@ -20,20 +19,18 @@ import {
 } from './map.js';
 import {
   CHUNK_SIZE,
-  WORLD_CHUNKS,
   getChunk,
   isInsideQuarryHub,
   getRiverCenterX
 } from './chunks.js';
 import {
   drawIsoBox,
-  drawExtrudedBlock,
   drawThinWall,
   drawEdgeDoor,
   drawInteriorProp,
   drawRoofCap
 } from './render_buildings.js';
-import { getActiveZombies, fxList } from './combat.js';
+import { fxList } from './combat.js';
 import { sticks, MAX_STICK_R } from './input.js';
 import { remotePlayers } from './net.js';
 
@@ -201,7 +198,6 @@ function drawPlayer(ctx, player, camX, camY) {
   const pos = worldToScreen(player.x, player.y, camX, camY);
   ctx.save();
 
-  // Aim cone overlay
   const coneLen = 78;
   const coneHalf = 0.42;
   const grad = ctx.createRadialGradient(pos.x, pos.y - 10, 4, pos.x, pos.y - 10, coneLen);
@@ -214,13 +210,11 @@ function drawPlayer(ctx, player, camX, camY) {
   ctx.closePath();
   ctx.fill();
 
-  // Shadow
   ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
   ctx.beginPath();
   ctx.ellipse(pos.x, pos.y + 3, 13, 6.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Survivor body
   ctx.fillStyle = player.hurtFlash > 0 ? '#ef4444' : '#38bdf8';
   ctx.beginPath();
   ctx.ellipse(pos.x, pos.y - 13, 10.5, 13, 0, 0, Math.PI * 2);
@@ -294,9 +288,8 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
   ctx.fillStyle = '#090d14';
   ctx.fillRect(0, 0, w, h);
 
-  const rotPlayer = rotateCoords(player.x, player.y);
-  const camX = (rotPlayer.rx - rotPlayer.ry) * (TILE_W / 2);
-  const camY = (rotPlayer.rx + rotPlayer.ry) * (TILE_H / 2);
+  const camX = typeof camera.x === 'number' ? camera.x : player.x;
+  const camY = typeof camera.y === 'number' ? camera.y : player.y;
 
   const chunks = activeChunks && activeChunks.length > 0 ? activeChunks : getActiveFallback(player);
 
@@ -334,7 +327,7 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
   const allBuildings = [];
 
   for (const c of chunks) {
-    for (const b of c.buildings) {
+    for (const b of c.buildings || []) {
       allBuildings.push(b);
       const walls = getBldgWalls(b);
       for (const wall of walls.values()) {
@@ -359,7 +352,7 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
       }
     }
 
-    for (const d of c.doors) {
+    for (const d of c.doors || []) {
       const mx = d.orient === 'H' ? d.x + 0.5 : d.x;
       const my = d.orient === 'H' ? d.y : d.y + 0.5;
       const r = rotateCoords(mx, my);
@@ -379,7 +372,7 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
       }
     }
 
-    for (const item of c.loot) {
+    for (const item of c.loot || []) {
       const r = rotateCoords(item.x, item.y);
       drawables.push({
         depth: r.rx + r.ry,
@@ -387,7 +380,7 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
       });
     }
 
-    for (const z of c.zombies) {
+    for (const z of c.zombies || []) {
       const r = rotateCoords(z.x, z.y);
       drawables.push({
         depth: r.rx + r.ry + 0.05,
@@ -397,7 +390,7 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
   }
 
   for (const item of getNearbyLootList(chunks)) {
-    if (item.x && item.y) {
+    if (item && typeof item.x === 'number' && typeof item.y === 'number') {
       const r = rotateCoords(item.x, item.y);
       drawables.push({
         depth: r.rx + r.ry,
@@ -538,7 +531,6 @@ export function renderMinimap(mctx, player, activeChunks) {
     }
   }
 
-  // Player dot
   const ppx = (player.x - startX) * scale;
   const ppy = (player.y - startY) * scale;
   mctx.fillStyle = '#38bdf8';
