@@ -65,7 +65,7 @@ const RESCUE_CANDIDATES = [
     role: 'Diesel Mechanic',
     x: 1095,
     y: 1180,
-    callout: 'Trapped inside the S Marble St auto bay—zombies outside the shutter!'
+    callout: 'Trapped inside the S Marble St auto bay—Synced crowding the shutter, scanning for faces!'
   },
   {
     name: 'Sgt. Maya Lin',

@@ -196,10 +196,26 @@ function drawLootItem(ctx, item, camX, camY, isNear) {
   ctx.restore();
 }
 
+// Enemies are "Synced" humans: ordinary people in work clothes whose smart
+// eye-lenses and brain chips have taken over. Bosses are "Overclocked".
+const SKIN_TONES = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
+
+function hashId(id) {
+  let h = 0;
+  const str = String(id || '');
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
 function drawZombie(ctx, z, camX, camY) {
   const pos = worldToScreen(z.x, z.y, camX, camY);
   const s = z.scale || 1;
-  const bob = Math.sin(z.walkPhase || 0) * 2.5 * s;
+  // Synced move with an unnatural, metronome-steady gait
+  const bob = Math.sin(z.walkPhase || 0) * 1.2 * s;
+  const flash = z.hitFlash > 0;
+  const now = performance.now() / 1000;
+  const seed = hashId(z.id);
+  const glow = z.isBoss ? '#e879f9' : '#22d3ee';
 
   ctx.save();
   ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
@@ -207,41 +223,91 @@ function drawZombie(ctx, z, camX, camY) {
   ctx.ellipse(pos.x, pos.y + 3, 12 * s, 6 * s, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.strokeStyle = z.hitFlash > 0 ? '#ffffff' : z.color || '#4d7c0f';
+  // Faint data aura (stronger while hunting you)
+  const auraR = (z.aggro ? 22 : 15) * s;
+  const aura = ctx.createRadialGradient(pos.x, pos.y - 18 * s, 2, pos.x, pos.y - 18 * s, auraR);
+  aura.addColorStop(0, z.isBoss ? 'rgba(232, 121, 249, 0.28)' : 'rgba(34, 211, 238, 0.22)');
+  aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(pos.x, pos.y - 18 * s, auraR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Arms held stiffly forward, holding out a glowing device
+  ctx.strokeStyle = flash ? '#ffffff' : z.color || '#475569';
   ctx.lineWidth = 3 * s;
   ctx.beginPath();
   ctx.moveTo(pos.x - 7 * s, pos.y - 15 * s + bob);
   ctx.lineTo(pos.x + 9 * s, pos.y - 13 * s + bob);
   ctx.stroke();
+  ctx.fillStyle = glow;
+  ctx.fillRect(pos.x + 8 * s, pos.y - 16 * s + bob, 4 * s, 5 * s);
 
-  ctx.fillStyle = z.hitFlash > 0 ? '#ffffff' : z.color || '#4d7c0f';
+  // Work clothes (body)
+  ctx.fillStyle = flash ? '#ffffff' : z.color || '#475569';
   ctx.beginPath();
   ctx.ellipse(pos.x, pos.y - 12 * s + bob, 9 * s, 10 * s, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 1.5;
   ctx.stroke();
+  // Lanyard / badge
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(pos.x - 2 * s, pos.y - 12 * s + bob, 4 * s, 5 * s);
 
-  ctx.fillStyle = z.hitFlash > 0 ? '#ffffff' : '#65a30d';
+  // Head
+  const hy = pos.y - 24 * s + bob;
+  ctx.fillStyle = flash ? '#ffffff' : SKIN_TONES[seed % SKIN_TONES.length];
   ctx.beginPath();
-  ctx.arc(pos.x, pos.y - 24 * s + bob, 6 * s, 0, Math.PI * 2);
+  ctx.arc(pos.x, hy, 6 * s, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
+  // Glowing smart-lens eyes
+  ctx.shadowColor = glow;
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(pos.x - 2.3 * s, hy - 0.5 * s, 1.5 * s, 0, Math.PI * 2);
+  ctx.arc(pos.x + 2.3 * s, hy - 0.5 * s, 1.5 * s, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Brain-chip LED on the temple, blinking out of sync with everyone else
+  const blinkOn = Math.sin(now * 5 + (seed % 628) / 100) > 0.2;
+  if (blinkOn) {
+    ctx.fillStyle = z.aggro ? '#f43f5e' : '#4ade80';
+    ctx.beginPath();
+    ctx.arc(pos.x + 5 * s, hy - 3.5 * s, 1.1 * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+
+  // Overclocked bosses wear a spinning ring of data above their heads
+  if (z.isBoss) {
+    ctx.strokeStyle = 'rgba(232, 121, 249, 0.8)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.lineDashOffset = -now * 20;
+    ctx.beginPath();
+    ctx.ellipse(pos.x, hy - 9 * s, 9 * s, 3 * s, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
   if (z.aggro) {
-    ctx.fillStyle = '#ef4444';
-    ctx.font = 'bold 12px sans-serif';
+    ctx.fillStyle = glow;
+    ctx.font = 'bold 9px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('!', pos.x, pos.y - 34 * s + bob);
+    ctx.fillText('TARGET', pos.x, pos.y - 36 * s + bob);
   }
 
   if (z.hp < z.maxHp) {
     const bw = 24 * s;
     const pct = Math.max(0, z.hp / z.maxHp);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.fillRect(pos.x - bw / 2, pos.y - 40 * s, bw, 4);
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(pos.x - bw / 2, pos.y - 40 * s, bw * pct, 4);
+    ctx.fillRect(pos.x - bw / 2, pos.y - 44 * s, bw, 4);
+    ctx.fillStyle = glow;
+    ctx.fillRect(pos.x - bw / 2, pos.y - 44 * s, bw * pct, 4);
   }
   ctx.restore();
 }

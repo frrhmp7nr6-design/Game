@@ -715,11 +715,11 @@ function addChunkZombie(chunk, id, x, y, ring, isBoss = false) {
   }
 
   const tier = isBoss
-    ? { kind: 'juggernaut', hp: 450, speed: 2.0, dmg: 28, color: '#a21caf', scale: 1.55, isBoss: true }
+    ? { kind: 'juggernaut', hp: 450, speed: 2.0, dmg: 28, color: '#1e1b4b', scale: 1.55, isBoss: true }
     : ring === 1
-    ? { kind: 'walker', hp: 95, speed: 1.85, dmg: 11, color: '#4d7c0f', scale: 1, isBoss: false }
+    ? { kind: 'walker', hp: 95, speed: 1.85, dmg: 11, color: '#475569', scale: 1, isBoss: false }
     : ring === 2
-    ? { kind: 'sprinter', hp: 120, speed: 2.55, dmg: 15, color: '#ca8a04', scale: 1.05, isBoss: false }
+    ? { kind: 'sprinter', hp: 120, speed: 2.55, dmg: 15, color: '#9a3412', scale: 1.05, isBoss: false }
     : { kind: 'brute', hp: 210, speed: 1.75, dmg: 22, color: '#991b1b', scale: 1.25, isBoss: false };
 
   const ang = hash2d(Math.floor(spawnX * 7), Math.floor(spawnY * 11)) * Math.PI * 2;

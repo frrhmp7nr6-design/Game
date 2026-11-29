@@ -514,7 +514,7 @@ async function runIsoWalk() {
     if (player.hp <= 0) {
       player.dead = true;
       if (player.carryingCrate) invMod.dropHeavyCrate(player);
-      gameOverEl.querySelector('h1').textContent = player.hunger === 0 ? 'YOU STARVED' : 'YOU DIED';
+      gameOverEl.querySelector('h1').textContent = player.hunger === 0 ? 'YOU STARVED' : 'YOU WERE SYNCED';
       gameOverEl.querySelector('button').onclick = function reloadGame() {
         location.reload();
       };

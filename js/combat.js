@@ -212,7 +212,7 @@ export function performAttack(player, activeChunks, isAuto = false) {
       const scrapGain = z.isBoss ? 8 : z.kind === 'brute' ? 3 : 1;
       player.scrap = (player.scrap || 0) + scrapGain;
       if (z.isBoss) {
-        showToast(`👑 Juggernaut defeated! +${scrapGain} Scrap!`);
+        showToast(`🔌 Overclocked unit unplugged! +${scrapGain} Scrap!`);
       }
     }
   }
