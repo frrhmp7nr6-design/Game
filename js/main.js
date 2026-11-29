@@ -93,6 +93,7 @@ async function runIsoWalk() {
     // the AI takes over and the run ends.
     assimilation: 0,
     implants: {},
+    gear: {},
     equippedWeapon: 'fists',
     attackTimer: 0,
     hurtFlash: 0,
@@ -559,13 +560,16 @@ async function runIsoWalk() {
     const allDown = down === mapMod.syncTowers.length;
     if (byMe) {
       player.scrap = (player.scrap || 0) + 6;
+      // The relay's maintenance locker always holds a Neural Detox kit.
+      invMod.giveOrDropItem(player, invMod.makeDetoxKit());
       netMod.broadcastWorldEvent({ kind: 'tower', id: tower.id });
     }
     invMod.showToast(
       allDown
         ? 'ALL SYNC RELAYS OFFLINE! The Synced are scattering across Rockmart.'
-        : (byMe ? tower.name + ' is OFFLINE! +6 Scrap. ' : 'A teammate took ' + tower.name + ' offline! ') +
-            'The swarm is thinning.'
+        : (byMe
+            ? tower.name + ' is OFFLINE! +6 Scrap & a Neural Detox kit. '
+            : 'A teammate took ' + tower.name + ' offline! ') + 'The swarm is thinning.'
     );
   }
 
@@ -587,16 +591,20 @@ async function runIsoWalk() {
     }
     const inSignal = strength > 0;
     const implants = countImplants();
+    const hood = !!player.gear.faradayHood;
     if (inSignal && !wasInSignal) {
       invMod.showToast(
-        implants > 0
-          ? 'SIGNAL PULL! Your implants are syncing with the Relay. Get clear!'
-          : 'Sync Relay signal detected. With no implants, it can\'t reach you.'
+        implants === 0
+          ? 'Sync Relay signal detected. With no implants, it can\'t reach you.'
+          : hood
+          ? 'Relay signal! Your Faraday Hood blocks most of the pull.'
+          : 'SIGNAL PULL! Your implants are syncing with the Relay. Get clear!'
       );
     }
     wasInSignal = inSignal;
     if (!inSignal || implants === 0) return;
-    player.signalPull = (0.25 + strength * 0.75) * implants;
+    // Faraday Hood blocks 75% of the pull.
+    player.signalPull = (0.25 + strength * 0.75) * implants * (hood ? 0.25 : 1);
     player.assimilation = Math.min(100, player.assimilation + player.signalPull * dt);
   }
 
@@ -644,7 +652,8 @@ async function runIsoWalk() {
       if (player.stamina === 0) player.exhausted = true;
     } else {
       player.isSprinting = false;
-      player.stamina = Math.min(player.maxStamina, player.stamina + (isMoving ? 11 : 19) * dt);
+      const calm = player.implants.calmPatch ? 1.5 : 1;
+      player.stamina = Math.min(player.maxStamina, player.stamina + (isMoving ? 11 : 19) * calm * dt);
       if (player.stamina >= 25) player.exhausted = false;
     }
 

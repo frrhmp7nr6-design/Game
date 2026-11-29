@@ -658,6 +658,7 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
     }
   }
   const isHiddenInside = (x, y) => closedBuildings.some((b) => pointInBuilding(b, x, y));
+  const hiddenSynced = [];
 
   for (const c of chunks) {
     for (const b of c.buildings || []) {
@@ -739,7 +740,10 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
     }
 
     for (const z of c.zombies || []) {
-      if (isHiddenInside(z.x, z.y)) continue;
+      if (isHiddenInside(z.x, z.y)) {
+        hiddenSynced.push(z);
+        continue;
+      }
       const r = rotateCoords(z.x, z.y);
       drawables.push({
         depth: r.rx + r.ry + 0.05,
@@ -907,6 +911,27 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
       const hole = bldgView.get(b.id).hole;
       drawWithSeeThrough(ctx, hole, () => drawRoofCap(ctx, b, camX, camY, player));
     } catch (_) {}
+  }
+
+  // Night Lens implant: glowing red silhouettes of Synced hidden in buildings.
+  if (player.implants && player.implants.nightLens && hiddenSynced.length) {
+    const pulse = 0.45 + 0.2 * Math.sin(performance.now() / 250);
+    ctx.save();
+    for (const z of hiddenSynced) {
+      const p = worldToScreen(z.x, z.y, camX, camY);
+      if (p.x < -40 || p.x > w + 40 || p.y < -60 || p.y > h + 40) continue;
+      const s = z.scale || 1;
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y - 14 * s, 8 * s, 13 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#fca5a5';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   drawFx(ctx, camX, camY);

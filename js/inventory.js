@@ -4,6 +4,24 @@ function relayActStarted() {
   return act2.started;
 }
 
+export const DETOX_AMOUNT = 25;
+export function makeDetoxKit() {
+  return { name: 'Neural Detox', type: 'detox', color: '#34d399' };
+}
+
+// Puts an item in the bag, or at the player's feet if the bag is full.
+export function giveOrDropItem(player, item) {
+  if (inventory.length < player.bagCapacity) {
+    inventory.push(item);
+  } else {
+    item.x = player.x;
+    item.y = player.y;
+    droppedLoot.push(item);
+    showToast('Bag full! ' + item.name + ' dropped at your feet.');
+  }
+  updateBagHud(player);
+}
+
 export function hasJammer() {
   return inventory.some((item) => item.toolId === 'jammer');
 }
@@ -233,7 +251,7 @@ export function initInventory(player) {
           ? isEquipped
             ? 'EQUIPPED'
             : 'EQUIP'
-          : item.type === 'food' || item.type === 'med'
+          : item.type === 'food' || item.type === 'med' || item.type === 'detox'
           ? 'USE'
           : item.type === 'radio'
           ? 'SCAN'
@@ -263,6 +281,16 @@ export function initInventory(player) {
           inventory.splice(idx, 1);
           updateBagHud(player);
           showToast(`Used ${item.name}`);
+          renderBagList();
+        } else if (item.type === 'detox') {
+          if (player.assimilation <= 0) {
+            showToast('Your mind is already clear. Save it for later.');
+            return;
+          }
+          player.assimilation = Math.max(0, player.assimilation - DETOX_AMOUNT);
+          inventory.splice(idx, 1);
+          updateBagHud(player);
+          showToast('Neural Detox: the static fades. -' + DETOX_AMOUNT + '% Assimilation.');
           renderBagList();
         } else if (item.type === 'radio') {
           closeBag();
@@ -320,6 +348,25 @@ export function initInventory(player) {
   return { toggleBag, closeBag };
 }
 
+// Implants give a permanent perk but raise Assimilation; at 100% you're Synced.
+function implantRecipe(player, id, name, cost, assimPct, perk, flavor) {
+  return {
+    name,
+    cost,
+    desc: `<span style="color:#c084fc;">IMPLANT: ${perk} • +${assimPct}% Assimilation</span>`,
+    disabled: !!player.implants[id],
+    doneLabel: 'INSTALLED',
+    noBag: true,
+    check: () =>
+      player.assimilation + assimPct >= 100 ? 'This implant would finish the Sync. Detox first!' : null,
+    make: () => {
+      player.implants[id] = true;
+      player.assimilation = Math.min(100, player.assimilation + assimPct);
+      return flavor;
+    }
+  };
+}
+
 export function openCraftingBench(player) {
   if (!craftModal || !craftList) return;
   craftModal.classList.add('open');
@@ -365,18 +412,26 @@ export function openCraftingBench(player) {
       make: () => inventory.push({ name: 'Signal Jammer', type: 'tool', toolId: 'jammer', color: '#ef4444' })
     },
     {
-      name: 'Nav Lens Implant',
-      cost: 4,
-      desc: '<span style="color:#c084fc;">Shows distance to missions • +15% Assimilation</span>',
-      disabled: !!player.implants.navLens,
-      doneLabel: 'INSTALLED',
+      name: 'Faraday Hood',
+      cost: 6,
+      desc: 'Worn gear: blocks 75% of Sync Relay pull on your implants',
+      hidden: !relayActStarted(),
+      disabled: !!player.gear.faradayHood,
+      doneLabel: 'WEARING',
       noBag: true,
       make: () => {
-        player.implants.navLens = true;
-        player.assimilation = Math.min(100, player.assimilation + 15);
-        showToast('The lens whispers distances... you feel a little less yourself.');
+        player.gear.faradayHood = true;
+        return 'You pull on the foil-lined hood. The signal goes quiet.';
       }
-    }
+    },
+    implantRecipe(player, 'navLens', 'Nav Lens Implant', 4, 15, 'Shows distance to missions',
+      'The lens whispers distances... you feel a little less yourself.'),
+    implantRecipe(player, 'reflexChip', 'Reflex Chip', 7, 20, '30% faster attacks',
+      'Your hands move before you decide to. Efficient. Unsettling.'),
+    implantRecipe(player, 'nightLens', 'Night Lens', 6, 15, 'See the Synced through walls',
+      'Red shapes glow behind the walls. They can see you too, now.'),
+    implantRecipe(player, 'calmPatch', 'Calm Patch', 3, 10, 'Stamina recovers 50% faster',
+      'A gentle voice says: breathe. You do. You don\'t remember choosing to.')
   ];
 
   recipes.forEach((rec) => {
@@ -408,9 +463,9 @@ export function openCraftingBench(player) {
         return;
       }
       player.scrap -= rec.cost;
-      rec.make();
+      const flavor = rec.make();
       updateBagHud(player);
-      showToast(`Crafted ${rec.name}!`);
+      showToast(flavor || `Crafted ${rec.name}!`);
       openCraftingBench(player);
     });
     craftList.appendChild(row);

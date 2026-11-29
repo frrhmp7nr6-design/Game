@@ -167,7 +167,8 @@ export function performAttack(player, activeChunks, isAuto = false) {
   }
 
   player.stamina = Math.max(0, player.stamina - weapon.staminaCost);
-  player.attackTimer = weapon.cooldown;
+  // Reflex Chip implant: 30% faster attacks.
+  player.attackTimer = weapon.cooldown * (player.implants && player.implants.reflexChip ? 0.7 : 1);
 
   const dmgMult = isBruiserMelee ? 1.35 : isMarksmanRanged ? 1.25 : 1.0;
   const kbMult = isBruiserMelee ? 1.4 : 1.0;

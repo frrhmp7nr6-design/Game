@@ -638,7 +638,9 @@ function generateChunk(cx, cy) {
         res.lootSpots.forEach((spot, sIdx) => {
           const item =
             spot.room === 'bathroom'
-              ? { name: 'Bandage', type: 'med', hunger: 0, hp: 40, color: '#f8fafc', floor: spot.floor || 0 }
+              ? hash2d(cx * 31 + idx * 7 + sIdx, cy * 17 + sIdx * 3) < 0.12
+                ? { name: 'Neural Detox', type: 'detox', color: '#34d399', floor: spot.floor || 0 }
+                : { name: 'Bandage', type: 'med', hunger: 0, hp: 40, color: '#f8fafc', floor: spot.floor || 0 }
               : spot.room === 'garage' || spot.room === 'stockroom'
               ? zone.ring === 3
                 ? { name: 'Prototype Convoy Core', type: 'heavy', value: 6, color: '#e879f9', floor: spot.floor || 0 }
