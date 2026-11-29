@@ -358,6 +358,7 @@ function generateChunk(cx, cy) {
     edgeDoors: new Map(),
     loot: [],
     zombies: [],
+    animals: [],
     props: []
   };
 
@@ -671,8 +672,70 @@ function generateChunk(cx, cy) {
   }
 
   populateEnvironmentProps(chunk, district);
+  spawnChunkAnimals(chunk, district);
   applyEditorOverridesToChunk(chunk);
   return chunk;
+}
+
+// Small wild game. Kept local to each player (not synced) and respawns whenever a
+// chunk is regenerated, so hunting stays a renewable food source.
+export const ANIMAL_TYPES = {
+  rabbit: { name: 'Rabbit', hp: 18, speed: 1.1, fleeSpeed: 4.4, scale: 1.05, color: '#a8a29e',
+    meat: { name: 'Rabbit Meat', type: 'food', hunger: 22, hp: 4, color: '#fca5a5' } },
+  squirrel: { name: 'Squirrel', hp: 12, speed: 1.3, fleeSpeed: 4.8, scale: 0.9, color: '#b45309',
+    meat: { name: 'Squirrel Meat', type: 'food', hunger: 14, hp: 2, color: '#fdba74' } },
+  turkey: { name: 'Wild Turkey', hp: 40, speed: 0.9, fleeSpeed: 3.7, scale: 1.3, color: '#57534e',
+    meat: { name: 'Turkey Leg', type: 'food', hunger: 40, hp: 8, color: '#f87171' } }
+};
+
+// hash2d() only ever returns values in [0, 0.5), so stretch it back out to [0, 1)
+function animalRand(x, y) {
+  return Math.min(0.999, hash2d(x, y) * 2);
+}
+
+function spawnChunkAnimals(chunk, district) {
+  const count =
+    district === 'wilderness' ? 3
+    : district === 'rural' ? 2
+    : district === 'suburb_west' || district === 'suburb_east' ? 1
+    : 0;
+  const baseX = chunk.cx * CHUNK_SIZE;
+  const baseY = chunk.cy * CHUNK_SIZE;
+
+  for (let i = 0; i < count; i++) {
+    const lx = 2 + Math.floor(animalRand(chunk.cx * 41 + i * 97, chunk.cy * 23 + i * 53 + 11) * (CHUNK_SIZE - 4));
+    const ly = 2 + Math.floor(animalRand(chunk.cx * 13 + i * 71 + 5, chunk.cy * 37 + i * 29) * (CHUNK_SIZE - 4));
+    if (chunk.tiles[ly * CHUNK_SIZE + lx] !== 0) continue;
+    const x = baseX + lx + 0.5;
+    const y = baseY + ly + 0.5;
+    if (isInsideQuarryHub(x, y) || isSpawnBlockedByProp(chunk, x, y)) continue;
+    if (chunk.props.some((p) => p.solid && Math.hypot(p.x - x, p.y - y) < 1.2)) continue;
+
+    const roll = animalRand(chunk.cx * 59 + i * 17, chunk.cy * 83 + i * 31);
+    const kind = roll < 0.5 ? 'rabbit' : roll < 0.8 ? 'squirrel' : 'turkey';
+    const t = ANIMAL_TYPES[kind];
+    const ang = roll * Math.PI * 2;
+    chunk.animals.push({
+      id: `a-${chunk.cx}-${chunk.cy}-${i}`,
+      kind,
+      x,
+      y,
+      floor: 0,
+      hp: t.hp,
+      maxHp: t.hp,
+      speed: t.speed,
+      fleeSpeed: t.fleeSpeed,
+      scale: t.scale,
+      color: t.color,
+      facing: ang,
+      wanderAng: ang,
+      turnTimer: 1 + roll * 2,
+      pauseTimer: 0,
+      fleeTimer: 0,
+      walkPhase: 0,
+      hitFlash: 0
+    });
+  }
 }
 
 function addChunkLoot(chunk, id, x, y, props) {

@@ -1,5 +1,5 @@
 import { canWalkTo, worldToScreen } from './map.js';
-import { isInsideQuarryHub, killedZombieIds } from './chunks.js';
+import { isInsideQuarryHub, killedZombieIds, droppedLoot, ANIMAL_TYPES } from './chunks.js';
 import { dropHeavyCrate, showToast } from './inventory.js';
 import { broadcastWorldEvent } from './net.js';
 
@@ -123,11 +123,31 @@ function getTargetsInCone(player, activeChunks, weapon, effectiveRange) {
 
       if (!isSightClear(player.x, player.y, z.x, z.y, activeChunks)) continue;
 
-      candidates.push({ chunk: c, index: i, z, dist });
+      candidates.push({ chunk: c, index: i, z, dist, isAnimal: false });
+    }
+
+    const animals = c.animals || [];
+    for (let i = 0; i < animals.length; i++) {
+      const a = animals[i];
+      const dist = Math.hypot(a.x - player.x, a.y - player.y);
+      if (dist > effectiveRange) continue;
+
+      const aScreen = worldToScreen(a.x, a.y, 0, 0);
+      const screenAng = Math.atan2(aScreen.y - pScreen.y, aScreen.x - pScreen.x);
+      let diff = screenAng - player.angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+
+      const withinCone = Math.abs(diff) <= weapon.arc || (dist < 0.95 && Math.abs(diff) <= 1.25);
+      if (!withinCone) continue;
+      if (!isSightClear(player.x, player.y, a.x, a.y, activeChunks)) continue;
+
+      candidates.push({ chunk: c, index: i, z: a, dist, isAnimal: true });
     }
   }
 
-  candidates.sort((a, b) => a.dist - b.dist);
+  // Implants always take priority over game: a zombie in the cone gets hit before any animal
+  candidates.sort((a, b) => (a.isAnimal - b.isAnimal) || (a.dist - b.dist));
   return candidates;
 }
 
@@ -188,8 +208,12 @@ export function performAttack(player, activeChunks, isAuto = false) {
   }
 
   for (let i = hitTargets.length - 1; i >= 0; i--) {
-    const { chunk, index, z } = hitTargets[i];
+    const { chunk, index, z, isAnimal } = hitTargets[i];
     const finalDmg = Math.round(weapon.damage * dmgMult);
+    if (isAnimal) {
+      hitAnimal(player, chunk, index, z, finalDmg);
+      continue;
+    }
     z.hp -= finalDmg;
     z.hitFlash = 0.16;
     z.aggro = true;
@@ -218,7 +242,70 @@ export function performAttack(player, activeChunks, isAuto = false) {
   }
 }
 
+function hitAnimal(player, chunk, index, a, dmg) {
+  a.hp -= dmg;
+  a.hitFlash = 0.16;
+  a.fleeTimer = 4;
+  a.pauseTimer = 0;
+  if (a.hp > 0) return;
+
+  chunk.animals.splice(index, 1);
+  const meat = ANIMAL_TYPES[a.kind].meat;
+  droppedLoot.push({ id: `meat-${a.id}-${Date.now()}`, ...meat, x: a.x, y: a.y, floor: 0 });
+  showToast(`🍖 Hunted a ${ANIMAL_TYPES[a.kind].name}! Grab the ${meat.name}.`);
+}
+
+function updateAnimals(dt, player, activeChunks) {
+  const scareRange = player.isSprinting ? 6.5 : 3.2; // walk to sneak up, sprint to chase
+
+  for (const c of activeChunks) {
+    for (const a of c.animals || []) {
+      if (a.hitFlash > 0) a.hitFlash = Math.max(0, a.hitFlash - dt);
+
+      const dx = a.x - player.x;
+      const dy = a.y - player.y;
+      const dist = Math.hypot(dx, dy);
+      if (!player.dead && dist < scareRange) a.fleeTimer = Math.max(a.fleeTimer, 1.5);
+
+      let ang;
+      let speed;
+      if (a.fleeTimer > 0) {
+        a.fleeTimer -= dt;
+        a.pauseTimer = 0;
+        // Bolt away from the player with a little zig-zag so it's not a straight line
+        a.zig = (a.zig || 0) + dt * 6;
+        ang = Math.atan2(dy, dx) + Math.sin(a.zig) * 0.5;
+        speed = a.fleeSpeed;
+      } else if (a.pauseTimer > 0) {
+        a.pauseTimer -= dt;
+        continue;
+      } else {
+        a.turnTimer -= dt;
+        if (a.turnTimer <= 0) {
+          a.wanderAng += (Math.random() - 0.5) * 2.6;
+          a.turnTimer = 1.2 + Math.random() * 2;
+          if (Math.random() < 0.45) a.pauseTimer = 0.8 + Math.random() * 2.2; // stop to graze
+        }
+        ang = a.wanderAng;
+        speed = a.speed;
+      }
+
+      a.facing = ang;
+      a.walkPhase += dt * speed * 6;
+      const nx = a.x + Math.cos(ang) * speed * dt;
+      const ny = a.y + Math.sin(ang) * speed * dt;
+      let blocked = false;
+      if (!isInsideQuarryHub(nx, a.y) && canWalkTo(nx, a.y, 0.2, activeChunks)) a.x = nx;
+      else blocked = true;
+      if (!isInsideQuarryHub(a.x, ny) && canWalkTo(a.x, ny, 0.2, activeChunks)) a.y = ny;
+      else blocked = true;
+      if (blocked) a.wanderAng = ang + Math.PI * (0.5 + Math.random() * 0.5);
+    }
+  }
+}
+
 export function updateCombat(dt, player, activeChunks) {
+  updateAnimals(dt, player, activeChunks);
   if (player.attackTimer > 0) player.attackTimer = Math.max(0, player.attackTimer - dt);
   if (player.hurtFlash > 0) player.hurtFlash = Math.max(0, player.hurtFlash - dt);
 

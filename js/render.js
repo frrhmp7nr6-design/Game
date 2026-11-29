@@ -238,6 +238,117 @@ function hashId(id) {
   return Math.abs(h);
 }
 
+function drawAnimal(ctx, a, camX, camY) {
+  const pos = worldToScreen(a.x, a.y, camX, camY);
+  const s = a.scale || 1;
+  const flash = a.hitFlash > 0;
+  const moving = a.pauseTimer <= 0;
+  const hop = moving ? Math.abs(Math.sin(a.walkPhase || 0)) * 3 * s : 0;
+  // Face left/right on screen based on travel direction
+  const scr = worldToScreen(a.x + Math.cos(a.facing), a.y + Math.sin(a.facing), camX, camY);
+  const dir = scr.x >= pos.x ? 1 : -1;
+  const body = flash ? '#ffffff' : a.color;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  ctx.beginPath();
+  ctx.ellipse(pos.x, pos.y + 2, 8 * s, 3.5 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.translate(pos.x, pos.y - hop);
+  ctx.scale(dir, 1);
+  ctx.strokeStyle = '#1c1917';
+  ctx.lineWidth = 1;
+
+  if (a.kind === 'rabbit') {
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.ellipse(-1 * s, -5 * s, 7 * s, 5 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(6 * s, -8 * s, 3.5 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Ears
+    ctx.beginPath();
+    ctx.ellipse(5 * s, -14 * s, 1.3 * s, 4 * s, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(7.5 * s, -14 * s, 1.3 * s, 4 * s, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    // Cotton tail
+    ctx.fillStyle = '#f5f5f4';
+    ctx.beginPath();
+    ctx.arc(-8 * s, -6 * s, 2.2 * s, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (a.kind === 'squirrel') {
+    // Big bushy tail curled up behind
+    ctx.fillStyle = flash ? '#ffffff' : '#92400e';
+    ctx.beginPath();
+    ctx.ellipse(-6 * s, -10 * s, 3.5 * s, 7 * s, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.ellipse(0, -5 * s, 5 * s, 4 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(5 * s, -7 * s, 3 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    // Turkey: fan tail, round body, long neck and red wattle
+    const fan = ['#78350f', '#a16207', '#78350f', '#a16207', '#78350f'];
+    for (let i = 0; i < fan.length; i++) {
+      ctx.fillStyle = flash ? '#ffffff' : fan[i];
+      ctx.beginPath();
+      ctx.ellipse(-7 * s, -11 * s, 2.5 * s, 8 * s, -1.1 + i * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.ellipse(0, -8 * s, 7 * s, 6 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = flash ? '#ffffff' : '#94a3b8';
+    ctx.lineWidth = 2 * s;
+    ctx.beginPath();
+    ctx.moveTo(4 * s, -11 * s);
+    ctx.lineTo(7 * s, -18 * s);
+    ctx.stroke();
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.arc(7.5 * s, -18 * s, 2.2 * s, 0, Math.PI * 2);
+    ctx.fill();
+    // Legs
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-1 * s, -2 * s);
+    ctx.lineTo(-1 * s, 2 * s);
+    ctx.moveTo(2 * s, -2 * s);
+    ctx.lineTo(2 * s, 2 * s);
+    ctx.stroke();
+  }
+
+  // Eye
+  ctx.fillStyle = '#0c0a09';
+  ctx.beginPath();
+  const eyeX = a.kind === 'turkey' ? 7 : a.kind === 'squirrel' ? 6 : 7;
+  const eyeY = a.kind === 'turkey' ? -18.5 : a.kind === 'squirrel' ? -8 : -9;
+  ctx.arc(eyeX * s, eyeY * s, 0.9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  if (a.hp < a.maxHp) {
+    const w = 16;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(pos.x - w / 2, pos.y - 26 * s, w, 3);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(pos.x - w / 2, pos.y - 26 * s, (w * Math.max(0, a.hp)) / a.maxHp, 3);
+  }
+}
+
 function drawZombie(ctx, z, camX, camY) {
   const pos = worldToScreen(z.x, z.y, camX, camY);
   const s = z.scale || 1;
@@ -591,6 +702,15 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
       drawables.push({
         depth: r.rx + r.ry,
         draw: () => drawLootItem(ctx, item, camX, camY, nearbyLoot === item)
+      });
+    }
+
+    for (const a of c.animals || []) {
+      if (isHiddenInside(a.x, a.y)) continue;
+      const r = rotateCoords(a.x, a.y);
+      drawables.push({
+        depth: r.rx + r.ry + 0.05,
+        draw: () => drawAnimal(ctx, a, camX, camY)
       });
     }
 
