@@ -339,6 +339,19 @@ export function openCraftingBench(player) {
       make: () => {
         campUpgrades.medicTent = true;
       }
+    },
+    {
+      name: 'Nav Lens Implant',
+      cost: 4,
+      desc: '<span style="color:#c084fc;">Shows distance to missions • +15% Assimilation</span>',
+      disabled: !!player.implants.navLens,
+      doneLabel: 'INSTALLED',
+      noBag: true,
+      make: () => {
+        player.implants.navLens = true;
+        player.assimilation = Math.min(100, player.assimilation + 15);
+        showToast('The lens whispers distances... you feel a little less yourself.');
+      }
     }
   ];
 
@@ -350,7 +363,7 @@ export function openCraftingBench(player) {
         <div style="font-weight:700;color:#f8fafc;">${rec.name}</div>
         <div style="font-size:11px;color:#94a3b8;">${rec.desc} • ⚙️ ${rec.cost} Scrap</div>
       </div>
-      <button class="use-btn" ${rec.disabled ? 'disabled' : ''}>${rec.disabled ? 'BUILT' : 'CRAFT'}</button>
+      <button class="use-btn" ${rec.disabled ? 'disabled' : ''}>${rec.disabled ? rec.doneLabel || 'BUILT' : 'CRAFT'}</button>
     `;
     row.querySelector('.use-btn').addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -360,7 +373,7 @@ export function openCraftingBench(player) {
         showToast(`Need ${rec.cost} Scrap!`);
         return;
       }
-      if (inventory.length >= player.bagCapacity && !rec.name.includes('Tent')) {
+      if (inventory.length >= player.bagCapacity && !rec.name.includes('Tent') && !rec.noBag) {
         showToast('Backpack full!');
         return;
       }

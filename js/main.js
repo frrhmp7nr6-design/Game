@@ -14,6 +14,8 @@ const foodFill = document.getElementById('food-fill');
 const hpVal = document.getElementById('hp-val');
 const stamVal = document.getElementById('stam-val');
 const foodVal = document.getElementById('food-val');
+const assimFill = document.getElementById('assim-fill');
+const assimVal = document.getElementById('assim-val');
 const coordsEl = document.getElementById('coords');
 const grabBtn = document.getElementById('grab-btn');
 const doorBtn = document.getElementById('door-btn');
@@ -87,6 +89,10 @@ async function runIsoWalk() {
     maxStamina: 100,
     hunger: 85,
     maxHunger: 100,
+    // Every implant installed pulls the player closer to the Synced. At 100%
+    // the AI takes over and the run ends.
+    assimilation: 0,
+    implants: {},
     equippedWeapon: 'fists',
     attackTimer: 0,
     hurtFlash: 0,
@@ -372,6 +378,9 @@ async function runIsoWalk() {
     }
     const loot = getNearestSupplyTarget();
     if (loot && !player.carryingCrate) targets.push(loot);
+    if (player.implants.navLens) {
+      for (const t of targets) t.dist = Math.hypot(t.x - player.x, t.y - player.y);
+    }
     return targets;
   }
 
@@ -523,10 +532,15 @@ async function runIsoWalk() {
     mapMod.camera.x = player.x;
     mapMod.camera.y = player.y;
 
-    if (player.hp <= 0) {
+    const fullySynced = player.assimilation >= 100;
+    if (player.hp <= 0 || fullySynced) {
       player.dead = true;
       if (player.carryingCrate) invMod.dropHeavyCrate(player);
-      gameOverEl.querySelector('h1').textContent = player.hunger === 0 ? 'YOU STARVED' : 'YOU WERE SYNCED';
+      gameOverEl.querySelector('h1').textContent = fullySynced
+        ? 'YOU WERE ASSIMILATED'
+        : player.hunger === 0
+        ? 'YOU STARVED'
+        : 'YOU WERE SYNCED';
       gameOverEl.querySelector('button').onclick = function reloadGame() {
         location.reload();
       };
@@ -634,6 +648,9 @@ async function runIsoWalk() {
     hpVal.textContent = Math.ceil(player.hp) + '/' + player.maxHp;
     stamVal.textContent = Math.ceil(player.stamina) + '%';
     foodVal.textContent = Math.ceil(player.hunger) + '%';
+    assimFill.style.width = Math.min(100, player.assimilation) + '%';
+    assimFill.style.background = player.assimilation >= 75 ? '#ec4899' : '#a855f7';
+    assimVal.textContent = Math.round(player.assimilation) + '%';
     coordsEl.style.color = zone.color;
     coordsEl.textContent = zone.name + ' • ' + Math.floor(player.x) + ',' + Math.floor(player.y);
   }

@@ -173,7 +173,7 @@
     /* Minimap */
     #minimap-wrap {
       position: fixed;
-      top: calc(max(10px, env(safe-area-inset-top)) + 98px);
+      top: calc(max(10px, env(safe-area-inset-top)) + 136px);
       left: max(12px, env(safe-area-inset-left));
       width: 136px;
       height: 136px;
@@ -450,6 +450,14 @@
       <div class="vital-bar">
         <div id="food-fill" class="vital-fill" style="width:85%;background:#f59e0b;"></div>
       </div>
+
+      <div class="vital-row">
+        <span style="color:#94a3b8;">ASSIMILATION</span>
+        <span id="assim-val">0%</span>
+      </div>
+      <div class="vital-bar">
+        <div id="assim-fill" class="vital-fill" style="width:0%;background:#a855f7;"></div>
+      </div>
     </div>
 
     <div id="mission-card" class="hud-card">
@@ -611,6 +619,6 @@
       }
     })();
   </script>
-  <script type="module" src="./js/main.js?v=20261129b"></script>
+  <script type="module" src="./js/main.js?v=20261129c"></script>
 </body>
 </html>

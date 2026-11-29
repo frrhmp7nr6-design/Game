@@ -707,9 +707,10 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
     ctx.fill();
     ctx.restore();
     if (obj.label) {
+      const text = obj.dist != null ? obj.label + ' ' + Math.round(obj.dist) + 'm' : obj.label;
       ctx.save();
       ctx.font = 'bold 9px system-ui, sans-serif';
-      const halfW = ctx.measureText(obj.label).width / 2;
+      const halfW = ctx.measureText(text).width / 2;
       const off = 14 + halfW * Math.abs(Math.cos(ang)) + 6 * Math.abs(Math.sin(ang));
       const lx = px + Math.cos(ang) * off;
       const ly = py + Math.sin(ang) * off;
@@ -717,9 +718,9 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0,0,0,0.75)';
-      ctx.strokeText(obj.label, lx, ly);
+      ctx.strokeText(text, lx, ly);
       ctx.fillStyle = obj.color || '#38bdf8';
-      ctx.fillText(obj.label, lx, ly);
+      ctx.fillText(text, lx, ly);
       ctx.restore();
     }
   }
