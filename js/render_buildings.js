@@ -10,7 +10,7 @@ export function drawIsoBox(ctx, x1, y1, x2, y2, baseZ, height, camX, camY, color
   const zBot = baseZ;
 
   ctx.save();
-  ctx.globalAlpha = alpha;
+  ctx.globalAlpha *= alpha;
 
   ctx.fillStyle = colors.left;
   ctx.beginPath();
@@ -48,7 +48,7 @@ export function drawIsoBox(ctx, x1, y1, x2, y2, baseZ, height, camX, camY, color
 export function drawExtrudedBlock(ctx, wx, wy, camX, camY, h, colors, alpha = 1) {
   const p = worldToScreen(wx, wy, camX, camY);
   ctx.save();
-  ctx.globalAlpha = alpha;
+  ctx.globalAlpha *= alpha;
 
   ctx.fillStyle = colors.left;
   ctx.beginPath();
@@ -77,6 +77,124 @@ export function drawExtrudedBlock(ctx, wx, wy, camX, camY, h, colors, alpha = 1)
   ctx.closePath();
   ctx.fill();
 
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// Player line of sight: when the player stands behind a closed building, punch
+// a soft see-through window in that building's roof and exterior walls around
+// the player. Interior contents of unrevealed buildings are never drawn (see
+// render.js), so the window shows the player and floor but not what's inside.
+// ---------------------------------------------------------------------------
+const SEE_THROUGH_ALPHA = 0.18;
+const SEE_THROUGH_EDGE_ALPHA = 0.5;
+const ROOF_WALL_H = 42;
+
+function cross(o, a, b) {
+  return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+}
+
+function convexHull(points) {
+  const pts = points.slice().sort((a, b) => a.x - b.x || a.y - b.y);
+  const lower = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  upper.pop();
+  lower.pop();
+  return lower.concat(upper);
+}
+
+function pointInHull(hull, x, y) {
+  if (hull.length < 3) return false;
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i];
+    const b = hull[(i + 1) % hull.length];
+    if ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) < 0) return false;
+  }
+  return true;
+}
+
+function roofTopZ(building, spanX, spanY) {
+  if (building.roofStyle === 'parapet') return ROOF_WALL_H + 8;
+  return ROOF_WALL_H + Math.min(24, Math.max(14, Math.min(spanX, spanY) * 2.0));
+}
+
+// Returns a screen-space circle { x, y, r } when this building hides the player, else null
+export function getPlayerSeeThroughHole(building, player, camX, camY) {
+  if (!player || !building) return null;
+  const rects = building.rects || [{ x1: building.x1, y1: building.y1, x2: building.x2, y2: building.y2 }];
+  const pos = worldToScreen(player.x, player.y, camX, camY);
+  const pRot = rotateCoords(player.x, player.y);
+  const pDepth = pRot.rx + pRot.ry;
+  // Feet, body and head of the player sprite
+  const samples = [pos.y + 2, pos.y - 12, pos.y - 28];
+
+  for (const r of rects) {
+    const x1 = r.x1;
+    const y1 = r.y1;
+    const x2 = r.x2 + 1;
+    const y2 = r.y2 + 1;
+
+    // Player must be behind (farther from the camera than) the nearest point of the footprint
+    const cx = Math.min(Math.max(player.x, x1), x2);
+    const cy = Math.min(Math.max(player.y, y1), y2);
+    const cRot = rotateCoords(cx, cy);
+    if (pDepth >= cRot.rx + cRot.ry - 0.02) continue;
+
+    const topZ = roofTopZ(building, x2 - x1, y2 - y1);
+    const pts = [];
+    for (const [wx, wy] of [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]) {
+      const s = worldToScreen(wx, wy, camX, camY);
+      pts.push({ x: s.x, y: s.y }, { x: s.x, y: s.y - topZ });
+    }
+    const hull = convexHull(pts);
+    if (samples.some((sy) => pointInHull(hull, pos.x, sy))) {
+      return { x: pos.x, y: pos.y - 14, r: 50 };
+    }
+  }
+  return null;
+}
+
+// Draws `drawFn` normally outside the hole, faded inside it (with a soft ring edge)
+export function drawWithSeeThrough(ctx, hole, drawFn) {
+  if (!hole) {
+    drawFn();
+    return;
+  }
+  const TAU = Math.PI * 2;
+  const inner = hole.r * 0.72;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-1e5, -1e5, 2e5, 2e5);
+  ctx.arc(hole.x, hole.y, hole.r, 0, TAU);
+  ctx.clip('evenodd');
+  drawFn();
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(hole.x, hole.y, hole.r, 0, TAU);
+  ctx.arc(hole.x, hole.y, inner, 0, TAU);
+  ctx.clip('evenodd');
+  ctx.globalAlpha *= SEE_THROUGH_EDGE_ALPHA;
+  drawFn();
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(hole.x, hole.y, inner, 0, TAU);
+  ctx.clip();
+  ctx.globalAlpha *= SEE_THROUGH_ALPHA;
+  drawFn();
   ctx.restore();
 }
 
@@ -138,7 +256,7 @@ export function drawThinWall(ctx, wall, building, camX, camY, player) {
         : worldToScreen(wall.x, wall.y + 0.78, camX, camY);
 
     ctx.save();
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha *= alpha;
 
     ctx.fillStyle = '#0f172a';
     ctx.beginPath();
@@ -333,7 +451,7 @@ export function drawStorefrontFasciaSign(ctx, building, camX, camY, alpha = 1) {
   const botZ = 38;
 
   ctx.save();
-  ctx.globalAlpha = alpha;
+  ctx.globalAlpha *= alpha;
   ctx.fillStyle = '#f8fafc';
   ctx.beginPath();
   ctx.moveTo(sLeft.x, sLeft.y - topZ);

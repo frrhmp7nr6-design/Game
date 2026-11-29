@@ -30,7 +30,9 @@ import {
   drawThinWall,
   drawEdgeDoor,
   drawInteriorProp,
-  drawRoofCap
+  drawRoofCap,
+  getPlayerSeeThroughHole,
+  drawWithSeeThrough
 } from './render_buildings.js';
 import { fxList } from './combat.js';
 import { sticks, MAX_STICK_R } from './input.js';
@@ -46,6 +48,16 @@ function getBldgProps(b) {
   if (Array.isArray(b.props)) return b.props;
   if (b.floors && b.floors[0] && Array.isArray(b.floors[0].props)) return b.floors[0].props;
   return [];
+}
+
+function pointInBuilding(b, x, y) {
+  const rects = b.rects || [{ x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2 }];
+  const tx = Math.floor(x);
+  const ty = Math.floor(y);
+  for (const r of rects) {
+    if (tx >= r.x1 && tx <= r.x2 && ty >= r.y1 && ty <= r.y2) return true;
+  }
+  return false;
 }
 
 function drawGroundTile(ctx, wx, wy, tileType, roadKind, camX, camY) {
@@ -476,22 +488,37 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
     ctx.fillText('IRON CONVOY', garPos.x, garPos.y - 16);
   }
 
-  const allBuildings = [];
+  // Per-building visibility: closed buildings hide their interior; a building
+  // hiding the player gets a see-through window in its roof and outer walls.
+  const bldgView = new Map();
+  const closedBuildings = [];
 
   for (const c of chunks) {
     for (const b of c.buildings || []) {
-      allBuildings.push(b);
+      const revealed = isBuildingRevealed(b, player, chunks);
+      const hole = revealed ? null : getPlayerSeeThroughHole(b, player, camX, camY);
+      bldgView.set(b.id, { revealed, hole });
+      if (!revealed) closedBuildings.push(b);
+    }
+  }
+  const isHiddenInside = (x, y) => closedBuildings.some((b) => pointInBuilding(b, x, y));
+
+  for (const c of chunks) {
+    for (const b of c.buildings || []) {
+      const view = bldgView.get(b.id);
       const walls = getBldgWalls(b);
       for (const wall of walls.values()) {
+        if (!view.revealed && !wall.isExterior) continue;
         const mx = wall.orient === 'H' ? wall.x + 0.5 : wall.x;
         const my = wall.orient === 'H' ? wall.y : wall.y + 0.5;
         const r = rotateCoords(mx, my);
         drawables.push({
           depth: r.rx + r.ry,
-          draw: () => drawThinWall(ctx, wall, b, camX, camY, player)
+          draw: () => drawWithSeeThrough(ctx, view.hole, () => drawThinWall(ctx, wall, b, camX, camY, player))
         });
       }
 
+      if (!view.revealed) continue;
       const bProps = getBldgProps(b);
       for (const prop of bProps) {
         const cx = prop.x + (prop.w || 1) / 2;
@@ -505,12 +532,17 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
     }
 
     for (const d of c.doors || []) {
+      const dView = d.buildingId != null ? bldgView.get(d.buildingId) : null;
+      if (dView && !dView.revealed && d.interior) continue;
       const mx = d.orient === 'H' ? d.x + 0.5 : d.x;
       const my = d.orient === 'H' ? d.y : d.y + 0.5;
       const r = rotateCoords(mx, my);
       drawables.push({
         depth: r.rx + r.ry + 0.02,
-        draw: () => drawEdgeDoor(ctx, d, camX, camY, nearbyDoor && nearbyDoor.key === d.key)
+        draw: () =>
+          drawWithSeeThrough(ctx, dView ? dView.hole : null, () =>
+            drawEdgeDoor(ctx, d, camX, camY, nearbyDoor && nearbyDoor.key === d.key)
+          )
       });
     }
 
@@ -525,6 +557,7 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
     }
 
     for (const item of c.loot || []) {
+      if (isHiddenInside(item.x, item.y)) continue;
       const r = rotateCoords(item.x, item.y);
       drawables.push({
         depth: r.rx + r.ry,
@@ -533,6 +566,7 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
     }
 
     for (const z of c.zombies || []) {
+      if (isHiddenInside(z.x, z.y)) continue;
       const r = rotateCoords(z.x, z.y);
       drawables.push({
         depth: r.rx + r.ry + 0.05,
@@ -542,7 +576,7 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
   }
 
   for (const item of getNearbyLootList(chunks)) {
-    if (item && typeof item.x === 'number' && typeof item.y === 'number') {
+    if (item && typeof item.x === 'number' && typeof item.y === 'number' && !isHiddenInside(item.x, item.y)) {
       const r = rotateCoords(item.x, item.y);
       drawables.push({
         depth: r.rx + r.ry,
@@ -606,12 +640,11 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
     } catch (_) {}
   }
 
-  for (const b of allBuildings) {
-    if (!isBuildingRevealed(b, player, chunks)) {
-      try {
-        drawRoofCap(ctx, b, camX, camY, player);
-      } catch (_) {}
-    }
+  for (const b of closedBuildings) {
+    try {
+      const hole = bldgView.get(b.id).hole;
+      drawWithSeeThrough(ctx, hole, () => drawRoofCap(ctx, b, camX, camY, player));
+    } catch (_) {}
   }
 
   drawFx(ctx, camX, camY);
