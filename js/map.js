@@ -4,6 +4,8 @@ export const WORLD_SIZE = 2048;
 export const CENTER = 1024;
 export const QUARRY_X = 1008;
 export const QUARRY_Y = 1460;
+export const QUARRY_RX = 46;
+export const QUARRY_RY = 38;
 
 export const TILE_W = 64;
 export const TILE_H = 32;
