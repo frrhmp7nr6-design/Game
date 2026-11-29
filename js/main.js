@@ -346,25 +346,36 @@ async function runIsoWalk() {
     onToggleBag: toggleBag
   });
 
-  function getObjectiveTarget() {
+  // Every mission that is currently open gets its own arrow, so picking up
+  // supplies for the convoy never hides the way to the police station or a
+  // rescue in progress.
+  function getObjectiveTargets() {
     const qc = mapMod.getQuarryCenter();
     const ev = mapMod.rescueEvent;
     const garage = mapMod.convoyGarage;
+    const targets = [];
     if (ev.active && ev.following) {
-      return { x: qc.x, y: qc.y, isGarage: true, color: '#f472b6' };
+      targets.push({ x: qc.x, y: qc.y, isGarage: true, color: '#f472b6', label: 'QUARRY' });
+    } else if (ev.active && ev.radioPingTimer > 0) {
+      targets.push({ x: ev.x, y: ev.y, isGarage: false, color: '#f472b6', label: 'RESCUE' });
     }
-    if (
-      garage.points >= garage.targetPoints ||
+    const hauling =
       player.carryingCrate ||
       invMod.inventory.some(function checkConvoy(i) {
         return i.type === 'convoy';
-      })
-    ) {
-      return { x: garage.x, y: garage.y, isGarage: true, color: '#4ade80' };
+      });
+    if (hauling || garage.points >= garage.targetPoints) {
+      targets.push({ x: garage.x, y: garage.y, isGarage: true, color: '#4ade80', label: 'GARAGE' });
     }
-    if (ev.active && !ev.following && ev.radioPingTimer > 0) {
-      return { x: ev.x, y: ev.y, isGarage: false, color: '#f472b6' };
+    if (!invMod.hasPoliceRadio()) {
+      targets.push({ x: 1125.5, y: 916.5, isGarage: false, color: '#60a5fa', label: 'POLICE' });
     }
+    const loot = getNearestSupplyTarget();
+    if (loot && !player.carryingCrate) targets.push(loot);
+    return targets;
+  }
+
+  function getNearestSupplyTarget() {
     let closest = null;
     let bestDist = Infinity;
     for (const item of mapMod.getNearbyLootList(activeChunks)) {
@@ -376,7 +387,8 @@ async function runIsoWalk() {
             x: item.x,
             y: item.y,
             isGarage: false,
-            color: item.type === 'heavy' ? '#fb923c' : '#38bdf8'
+            color: item.type === 'heavy' ? '#fb923c' : '#38bdf8',
+            label: item.type === 'radio' ? 'RADIO' : 'LOOT'
           };
         }
       }
@@ -536,7 +548,8 @@ async function runIsoWalk() {
     scrapPill.textContent = (player.scrap || 0) + ' SCRAP';
     missionSubEl.textContent =
       totalCarried > 0
-        ? 'Hauling +' + totalCarried + ' supplies — return to Quarry Garage!'
+        ? 'Hauling +' + totalCarried + ' supplies — return to Quarry Garage!' +
+          (invMod.hasPoliceRadio() ? '' : ' · Police PD (1125, 916)')
         : 'Search Downtown (1125, 916) for Police Radios or scavenge supplies';
     missionFillEl.style.width = (garage.points / garage.targetPoints) * 100 + '%';
 
@@ -634,7 +647,7 @@ async function runIsoWalk() {
 
     try {
       stepSimulation(dt);
-      renderMod.renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, getObjectiveTarget());
+      renderMod.renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, getObjectiveTargets());
       renderMod.renderMinimap(mctx, player, activeChunks);
     } catch (err) {
       showLoopError('LOOP ERROR', err);

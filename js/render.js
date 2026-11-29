@@ -677,25 +677,49 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
   drawFx(ctx, camX, camY);
   drawVirtualSticks(ctx);
 
-  if (objective) {
-    const targetScreen = worldToScreen(objective.x, objective.y, camX, camY);
+  const objectives = Array.isArray(objective) ? objective : objective ? [objective] : [];
+  const placed = [];
+  for (const obj of objectives) {
+    const targetScreen = worldToScreen(obj.x, obj.y, camX, camY);
     const dx = targetScreen.x - w / 2;
     const dy = targetScreen.y - h / 2;
-    const dist = Math.hypot(dx, dy);
-    if (dist > 90) {
-      const ang = Math.atan2(dy, dx);
-      const px = w / 2 + Math.cos(ang) * 72;
-      const py = h / 2 + Math.sin(ang) * 72;
+    if (Math.hypot(dx, dy) <= 90) continue;
+    const ang = Math.atan2(dy, dx);
+    // Push arrows that point the same way onto an outer ring so they don't stack.
+    let radius = 72;
+    for (const p of placed) {
+      let diff = Math.abs(p.ang - ang) % (Math.PI * 2);
+      if (diff > Math.PI) diff = Math.PI * 2 - diff;
+      if (diff < 0.35 && p.radius >= radius) radius = p.radius + 26;
+    }
+    placed.push({ ang, radius });
+    const px = w / 2 + Math.cos(ang) * radius;
+    const py = h / 2 + Math.sin(ang) * radius;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(ang);
+    ctx.fillStyle = obj.color || '#38bdf8';
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(-7, -6);
+    ctx.lineTo(-7, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    if (obj.label) {
       ctx.save();
-      ctx.translate(px, py);
-      ctx.rotate(ang);
-      ctx.fillStyle = objective.color || '#38bdf8';
-      ctx.beginPath();
-      ctx.moveTo(10, 0);
-      ctx.lineTo(-7, -6);
-      ctx.lineTo(-7, 6);
-      ctx.closePath();
-      ctx.fill();
+      ctx.font = 'bold 9px system-ui, sans-serif';
+      const halfW = ctx.measureText(obj.label).width / 2;
+      const off = 14 + halfW * Math.abs(Math.cos(ang)) + 6 * Math.abs(Math.sin(ang));
+      const lx = px + Math.cos(ang) * off;
+      const ly = py + Math.sin(ang) * off;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+      ctx.strokeText(obj.label, lx, ly);
+      ctx.fillStyle = obj.color || '#38bdf8';
+      ctx.fillText(obj.label, lx, ly);
       ctx.restore();
     }
   }
