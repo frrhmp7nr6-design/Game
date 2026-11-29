@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AI Ate My Mom — iPad Test Viewer</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #05070b; color: #cbd5e1;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+    .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; font-size: 13px; }
+    select, button { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px;
+      padding: 6px 10px; font-size: 13px; cursor: pointer; }
+    button:hover, select:hover { border-color: #38bdf8; }
+    #stage { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+    #ipad { background: #111827; border-radius: 34px; padding: 22px; box-shadow: 0 0 0 2px #374151, 0 20px 60px rgba(0,0,0,.6);
+      transform-origin: center center; }
+    #screen { display: block; border: 0; border-radius: 12px; background: #000; }
+    .keys { display: flex; gap: 18px; font-size: 12px; color: #94a3b8; flex-wrap: wrap; justify-content: center; }
+    kbd { background: #1e293b; border: 1px solid #475569; border-bottom-width: 2px; border-radius: 4px;
+      padding: 1px 5px; font-family: ui-monospace, monospace; color: #e2e8f0; font-size: 11px; }
+    #hint { font-size: 12px; color: #fbbf24; min-height: 16px; }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <strong style="color:#38bdf8;">AI ATE MY MOM — iPad test viewer</strong>
+    <select id="model" title="iPad model">
+      <option value="1180x820">iPad Air / iPad 10th gen (1180×820)</option>
+      <option value="1366x1024">iPad Pro 12.9" (1366×1024)</option>
+      <option value="1210x834">iPad Pro 11" (1210×834)</option>
+      <option value="1133x744">iPad mini (1133×744)</option>
+    </select>
+    <select id="source" title="Which version to play">
+      <option value="local">This PC (latest edits)</option>
+      <option value="live">Live on GitHub (what the iPad gets)</option>
+    </select>
+    <button id="reload">↻ Reload game</button>
+  </div>
+
+  <div id="stage"><div id="ipad"><iframe id="screen" allow="fullscreen"></iframe></div></div>
+
+  <div class="keys">
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> left thumbstick (move)</span>
+    <span><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> right thumbstick (aim)</span>
+    <span><kbd>Left click</kbd> tap / drag like a finger</span>
+    <span><kbd>Shift</kbd> sprint</span>
+  </div>
+  <div id="hint"></div>
+
+  <script>
+    const LIVE = 'https://frrhmp7nr6-design.github.io/Game/';
+    const screenEl = document.getElementById('screen');
+    const ipad = document.getElementById('ipad');
+    const model = document.getElementById('model');
+    const source = document.getElementById('source');
+    const hint = document.getElementById('hint');
+
+    // Opened by double-clicking the file (no server)? The game needs the local
+    // server, so default to the live site and say how to get local edits.
+    const isFile = location.protocol === 'file:';
+    if (isFile) {
+      source.value = 'live';
+      source.querySelector('[value=local]').disabled = true;
+      hint.textContent = 'Opened as a file, so showing the live version. Double-click "Play on PC.bat" to test your latest local edits.';
+    }
+
+    const saved = JSON.parse(localStorage.getItem('viewer') || '{}');
+    if (saved.model) model.value = saved.model;
+    if (saved.source && !isFile) source.value = saved.source;
+
+    function fit() {
+      const [w, h] = model.value.split('x').map(Number);
+      screenEl.style.width = w + 'px';
+      screenEl.style.height = h + 'px';
+      const availW = window.innerWidth - 40;
+      const availH = window.innerHeight - 140;
+      const scale = Math.min(1, availW / (w + 44), availH / (h + 44));
+      ipad.style.transform = `scale(${scale})`;
+      document.getElementById('stage').style.width = (w + 44) * scale + 'px';
+      document.getElementById('stage').style.height = (h + 44) * scale + 'px';
+    }
+
+    function load() {
+      const base = source.value === 'live' ? LIVE : new URL('./index.html', location.href).href;
+      screenEl.src = base + (base.includes('?') ? '&' : '?') + 't=' + Date.now();
+      localStorage.setItem('viewer', JSON.stringify({ model: model.value, source: source.value }));
+      screenEl.addEventListener('load', () => screenEl.focus(), { once: true });
+    }
+
+    model.addEventListener('change', () => { fit(); load(); });
+    source.addEventListener('change', load);
+    document.getElementById('reload').addEventListener('click', load);
+    window.addEventListener('resize', fit);
+    // Keep keyboard focus in the game so WASD/arrows always reach it
+    document.addEventListener('keydown', (e) => {
+      if (document.activeElement !== screenEl && !['SELECT'].includes(document.activeElement.tagName)) {
+        screenEl.focus();
+      }
+    });
+
+    fit();
+    load();
+  </script>
+</body>
+</html>
