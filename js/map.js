@@ -20,10 +20,14 @@ export {
   QUARRY_RY,
   getQuarryCenter
 };
+
 export const TILE_W = 64;
 export const TILE_H = 32;
 
 export const camera = {
+  x: QUARRY_X - 1.5,
+  y: QUARRY_Y - 1.5,
+  zoom: 1.0,
   rotation: 0
 };
 
@@ -32,10 +36,10 @@ export function rotateCamera() {
   return camera.rotation;
 }
 
-export function rotateCoords(wx, wy) {
+export function rotateCoords(wx, wy, rot = camera.rotation) {
   const dx = wx - CENTER;
   const dy = wy - CENTER;
-  switch (camera.rotation) {
+  switch (rot) {
     case 1:
       return { rx: CENTER - dy, ry: CENTER + dx };
     case 2:
@@ -53,6 +57,25 @@ export function worldToScreen(wx, wy, camX, camY) {
     x: (rx - ry) * (TILE_W / 2) + window.innerWidth / 2 - camX,
     y: (rx + ry) * (TILE_H / 2) + window.innerHeight / 2 - camY
   };
+}
+
+export function screenToWorld(sx, sy, camX = camera.x, camY = camera.y) {
+  const nx = (sx - window.innerWidth * 0.5 + camX) / (TILE_W * 0.5);
+  const ny = (sy - window.innerHeight * 0.5 + camY) / (TILE_H * 0.5);
+  const rx = (nx + ny) * 0.5;
+  const ry = (ny - nx) * 0.5;
+  const dx = rx - CENTER;
+  const dy = ry - CENTER;
+  switch (camera.rotation) {
+    case 1:
+      return { x: CENTER + dy, y: CENTER - dx };
+    case 2:
+      return { x: CENTER - dx, y: CENTER - dy };
+    case 3:
+      return { x: CENTER - dy, y: CENTER + dx };
+    default:
+      return { x: rx, y: ry };
+  }
 }
 
 export const convoyGarage = {
@@ -98,30 +121,35 @@ export const campUpgrades = {
 const DISTRESS_LOCATIONS = [
   {
     name: 'Mechanic Dale',
+    role: 'Diesel Mechanic',
     x: 980.5,
     y: 890.5,
     callout: 'Pinned down on Elm Ave in Downtown Rockmart!'
   },
   {
     name: 'Nurse Clara',
+    role: 'Trauma Nurse',
     x: 1140.5,
     y: 710.5,
     callout: 'Trapped on Piedmont Blvd near Midtown Pharmacy!'
   },
   {
     name: 'Gunsmith Marcus',
+    role: 'Armorer',
     x: 540.5,
     y: 760.5,
     callout: 'Barricaded along Westfield Rd in Oakridge Suburbs!'
   },
   {
     name: 'Quartermaster Mae',
+    role: 'Supply Lead',
     x: 920.5,
     y: 515.5,
     callout: 'Holding out at the US-278 Truck Stop!'
   },
   {
     name: 'Engineer Brooks',
+    role: 'Civil Engineer',
     x: 1580.5,
     y: 740.5,
     callout: 'Stranded across the Euharlee River in Eastbrook Suburbs!'
@@ -132,6 +160,7 @@ export const rescueEvent = {
   active: false,
   id: 0,
   name: 'Mechanic Dale',
+  role: 'Diesel Mechanic',
   callout: '',
   x: 980.5,
   y: 890.5,
@@ -148,6 +177,7 @@ export function spawnNextRescueFlare() {
   rescueEvent.active = true;
   rescueEvent.id = id;
   rescueEvent.name = spot.name;
+  rescueEvent.role = spot.role;
   rescueEvent.callout = spot.callout;
   rescueEvent.x = spot.x;
   rescueEvent.y = spot.y;
@@ -214,7 +244,6 @@ function isEdgeBlocked(edgeKey, chunks) {
   return false;
 }
 
-// Checks if a straight segment from (x1,y1) to (x2,y2) crosses any solid wall or closed door
 export function hasLineOfSight(x1, y1, x2, y2, activeChunks) {
   const chunks = activeChunks || getActiveChunks(x1, y1, 1);
   const dist = Math.hypot(x2 - x1, y2 - y1);
@@ -284,10 +313,17 @@ function hitsSolidProp(nx, ny, radius, chunks) {
   return false;
 }
 
+export function isSolidTile(tile, tx, ty) {
+  if (tile === 2) return true;
+  if (typeof tx === 'number' && typeof ty === 'number') {
+    if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return true;
+  }
+  return false;
+}
+
 export function isTileBlocked(tx, ty, activeChunks) {
   if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return true;
-  if (getTileAt(tx, ty) === 2) return true;
-  return false;
+  return isSolidTile(getTileAt(tx, ty), tx, ty);
 }
 
 export function canWalkTo(nx, ny, radius, activeChunks) {
