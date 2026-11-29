@@ -210,6 +210,31 @@ function hitsBuildingWall(nx, ny, radius, activeChunks) {
   return false;
 }
 
+function hitsInteriorFurniture(nx, ny, radius, activeChunks) {
+  if (!Array.isArray(activeChunks)) return false;
+  for (const c of activeChunks) {
+    if (!c || !Array.isArray(c.buildings)) continue;
+    for (const b of c.buildings) {
+      const props = Array.isArray(b.props)
+        ? b.props
+        : b.floors && b.floors[0] && Array.isArray(b.floors[0].props)
+        ? b.floors[0].props
+        : [];
+      for (const p of props) {
+        if (!p || p.walkable || p.kind === 'rug') continue;
+        const x1 = p.x - radius;
+        const y1 = p.y - radius;
+        const x2 = p.x + (p.w || 1) + radius;
+        const y2 = p.y + (p.d || 1) + radius;
+        if (nx > x1 && nx < x2 && ny > y1 && ny < y2) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 function hitsSolidProp(nx, ny, radius, activeChunks) {
   if (!Array.isArray(activeChunks)) return false;
   for (const c of activeChunks) {
@@ -253,6 +278,10 @@ export function canWalkTo(nx, ny, radius = 0.28, activeChunks = []) {
   }
 
   if (hitsBuildingWall(nx, ny, radius, activeChunks)) {
+    return false;
+  }
+
+  if (hitsInteriorFurniture(nx, ny, radius, activeChunks)) {
     return false;
   }
 
