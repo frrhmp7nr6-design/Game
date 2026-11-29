@@ -374,7 +374,6 @@ export function drawStorefrontFasciaSign(ctx, building, camX, camY) {
   const botZ = 38;
 
   ctx.save();
-  // Backing signboard panel mounted above front door
   ctx.fillStyle = '#f8fafc';
   ctx.beginPath();
   ctx.moveTo(sLeft.x, sLeft.y - topZ);
@@ -384,12 +383,10 @@ export function drawStorefrontFasciaSign(ctx, building, camX, camY) {
   ctx.closePath();
   ctx.fill();
 
-  // Dark outer & inner sign border (Smitty's architectural sign style)
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Skewed isometric sign typography aligned to the front facade slope
   const cx = (sLeft.x + sRight.x) / 2;
   const cy = (sLeft.y + sRight.y) / 2 - (topZ + botZ) / 2;
   const dx = sRight.x - sLeft.x;
@@ -467,7 +464,6 @@ export function drawRoofCap(ctx, building, camX, camY) {
       top: '#cbd5e1'
     });
 
-    // Draw the framed storefront fascia sign above the front door instead of floating on the roof
     drawStorefrontFasciaSign(ctx, building, camX, camY);
   } else {
     for (const r of rects) {
