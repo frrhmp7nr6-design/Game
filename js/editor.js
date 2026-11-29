@@ -297,11 +297,15 @@ export function initMapEditor(player, onWorldMutated) {
 
   function screenToWorld(sx, sy) {
     const rect = edCanvas.getBoundingClientRect();
+    // Convert from viewport (client) coords to canvas-local coords first;
+    // the canvas sits below the header, so skipping this shifts picks downward.
+    const lx = sx - rect.left;
+    const ly = sy - rect.top;
     const cx = rect.width / 2;
     const cy = rect.height / 2;
     return {
-      wx: Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(viewX + (sx - cx) / zoom))),
-      wy: Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(viewY + (sy - cy) / zoom)))
+      wx: Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(viewX + (lx - cx) / zoom))),
+      wy: Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(viewY + (ly - cy) / zoom)))
     };
   }
 
