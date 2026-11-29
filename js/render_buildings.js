@@ -80,6 +80,7 @@ export function drawExtrudedBlock(ctx, wx, wy, camX, camY, h, colors, alpha = 1)
   ctx.restore();
 }
 
+// Only fade a wall when the player is behind it and the wall sits directly in front of the player
 function isThinWallOccluding(wall, player, camX, camY) {
   if (!player) return false;
   const midX = wall.orient === 'H' ? wall.x + 0.5 : wall.x;
@@ -90,35 +91,21 @@ function isThinWallOccluding(wall, player, camX, camY) {
   const wDepth = wRot.rx + wRot.ry;
   const pDepth = pRot.rx + pRot.ry;
 
-  if (wDepth <= pDepth + 0.35) return false;
+  // Wall must be farther from camera than player (player is behind wall)
+  if (wDepth <= pDepth + 0.25) return false;
+
+  // Player must be close to the wall span and within the vertical height of the wall
+  const nearSpan =
+    wall.orient === 'H'
+      ? player.x >= wall.x - 0.35 && player.x <= wall.x + 1.35 && Math.abs(player.y - wall.y) < 1.25
+      : player.y >= wall.y - 0.35 && player.y <= wall.y + 1.35 && Math.abs(player.x - wall.x) < 1.25;
+  if (!nearSpan) return false;
 
   const wScreen = worldToScreen(midX, midY, camX, camY);
   const pScreen = worldToScreen(player.x, player.y, camX, camY);
   const dy = wScreen.y - pScreen.y;
   const dx = Math.abs(wScreen.x - pScreen.x);
-  return dy > 4 && dy < 54 && dx < 36;
-}
-
-function isRoofOccludingPlayer(building, player) {
-  if (!player) return false;
-  const cx = (building.x1 + building.x2 + 1) / 2;
-  const cy = (building.y1 + building.y2 + 1) / 2;
-  const bRot = rotateCoords(cx, cy);
-  const pRot = rotateCoords(player.x, player.y);
-  const bDepth = bRot.rx + bRot.ry;
-  const pDepth = pRot.rx + pRot.ry;
-
-  if (bDepth <= pDepth) return false;
-
-  const halfW = (building.x2 - building.x1 + 1) * 0.5 + 1.2;
-  const halfH = (building.y2 - building.y1 + 1) * 0.5 + 1.2;
-  return (
-    player.x >= building.x1 - 1.2 &&
-    player.x <= building.x2 + 2.2 &&
-    player.y >= building.y1 - 1.2 &&
-    player.y <= building.y2 + 2.2 &&
-    Math.abs(pRot.rx - bRot.rx) < halfW + halfH
-  );
+  return dy > 2 && dy < 46 && dx < 32;
 }
 
 export function drawThinWall(ctx, wall, building, camX, camY, player) {
@@ -130,7 +117,7 @@ export function drawThinWall(ctx, wall, building, camX, camY, player) {
     : { left: '#cbd5e1', right: '#94a3b8', top: '#f1f5f9' };
 
   const occluding = isThinWallOccluding(wall, player, camX, camY);
-  const alpha = occluding ? 0.25 : 1;
+  const alpha = occluding ? 0.28 : 1;
   const h = wall.isExterior ? 42 : 34;
   const thick = 0.11;
 
@@ -377,7 +364,8 @@ export function drawStorefrontFasciaSign(ctx, building, camX, camY, alpha = 1) {
   ctx.restore();
 }
 
-export function drawRoofCap(ctx, building, camX, camY, player) {
+// Roof stays solid whenever outside so players cannot peek inside before entering
+export function drawRoofCap(ctx, building, camX, camY) {
   const pal = building.palette || {
     wallL: '#475569',
     wallR: '#334155',
@@ -385,12 +373,8 @@ export function drawRoofCap(ctx, building, camX, camY, player) {
     roofR: '#1e293b'
   };
 
-  const alpha = isRoofOccludingPlayer(building, player) ? 0.22 : 1;
   const rects = building.rects || [{ x1: building.x1, y1: building.y1, x2: building.x2, y2: building.y2 }];
   const wallH = 42;
-
-  ctx.save();
-  ctx.globalAlpha = alpha;
 
   if (building.roofStyle === 'parapet') {
     const bx1 = building.x1;
@@ -421,16 +405,16 @@ export function drawRoofCap(ctx, building, camX, camY, player) {
     const pThick = 0.16;
 
     if (pSides.includes('N')) {
-      drawIsoBox(ctx, bx1, by1, bx2, by1 + pThick, wallH, pH, camX, camY, pColors, alpha);
+      drawIsoBox(ctx, bx1, by1, bx2, by1 + pThick, wallH, pH, camX, camY, pColors, 1);
     }
     if (pSides.includes('W')) {
-      drawIsoBox(ctx, bx1, by1, bx1 + pThick, by2, wallH, pH, camX, camY, pColors, alpha);
+      drawIsoBox(ctx, bx1, by1, bx1 + pThick, by2, wallH, pH, camX, camY, pColors, 1);
     }
     if (pSides.includes('E')) {
-      drawIsoBox(ctx, bx2 - pThick, by1, bx2, by2, wallH, pH, camX, camY, pColors, alpha);
+      drawIsoBox(ctx, bx2 - pThick, by1, bx2, by2, wallH, pH, camX, camY, pColors, 1);
     }
     if (pSides.includes('S')) {
-      drawIsoBox(ctx, bx1, by2 - pThick, bx2, by2, wallH, pH, camX, camY, pColors, alpha);
+      drawIsoBox(ctx, bx1, by2 - pThick, bx2, by2, wallH, pH, camX, camY, pColors, 1);
     }
 
     const cx = (bx1 + bx2) / 2;
@@ -439,10 +423,9 @@ export function drawRoofCap(ctx, building, camX, camY, player) {
       left: '#94a3b8',
       right: '#64748b',
       top: '#cbd5e1'
-    }, alpha);
+    });
 
-    ctx.restore();
-    drawStorefrontFasciaSign(ctx, building, camX, camY, alpha);
+    drawStorefrontFasciaSign(ctx, building, camX, camY, 1);
   } else {
     for (const r of rects) {
       const x1 = r.x1;
@@ -554,5 +537,4 @@ export function drawRoofCap(ctx, building, camX, camY, player) {
       }
     }
   }
-  ctx.restore();
 }
