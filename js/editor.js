@@ -12,10 +12,11 @@ import {
   clearChunkCache
 } from './chunks.js';
 import { stampThinWallBuilding } from './buildings.js';
-import { policePrecinct, rescueEvent } from './map.js';
+import { rescueEvent } from './map.js';
 import { showToast } from './inventory.js';
 
 const STORAGE_KEY = 'isowalk-map-edits-v1';
+const POLICE_PRECINCT_POS = { x: 1125, y: 916 };
 
 export const mapEdits = {
   tiles: {},
@@ -427,7 +428,7 @@ export function initMapEditor(player, onWorldMutated) {
 
     ectx.fillStyle = '#38bdf8';
     ectx.beginPath();
-    ectx.arc(drawX + policePrecinct.x * zoom, drawY + policePrecinct.y * zoom, 5, 0, Math.PI * 2);
+    ectx.arc(drawX + POLICE_PRECINCT_POS.x * zoom, drawY + POLICE_PRECINCT_POS.y * zoom, 5, 0, Math.PI * 2);
     ectx.fill();
 
     if (rescueEvent.active) {
