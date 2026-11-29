@@ -135,7 +135,6 @@ function buildFloorLevel(chunk, bldgId, category, floorNum, rooms, doorSpecs, st
           isExterior &&
           floorNum >= 0 &&
           ((orient === 'H' && wx % 2 === 0) || (orient === 'V' && wy % 2 === 1));
-        // Only select storefront display windows on the South street front get awnings
         const hasAwning =
           hasWindow &&
           category === 'commercial' &&
@@ -182,7 +181,6 @@ function buildFloorLevel(chunk, bldgId, category, floorNum, rooms, doorSpecs, st
     props.push(prop);
   };
 
-  // Offset props +0.28 inside room boundaries so thin edge walls never clip or cover furniture
   const pad = 0.28;
   for (const rm of rooms) {
     const rw = rm.x2 - rm.x1 + 1;
@@ -528,4 +526,60 @@ export function generateFloorplanBuilding(chunk, opts) {
     ];
     stampThinWallBuilding(chunk, {
       id,
-      
+      name: `${name} (Estate)`,
+      category: 'house',
+      rooms: rooms1F,
+      doorSpecs: doorSpecs1F,
+      seed,
+      porchRect: { x1: bx + 5, y1: by + 12, x2: bx + 9, y2: by + 12 }
+    });
+
+    return {
+      lootSpots: [
+        { x: bx + 12.5, y: by + 8.5, room: 'garage', floor: 0 },
+        { x: bx + 1.5, y: by + 4.5, room: 'bathroom', floor: 0 },
+        { x: bx + 7.5, y: by + 4.0, room: 'kitchen', floor: 0 }
+      ],
+      zX: bx + 7.5,
+      zY: by + 8.5
+    };
+  }
+
+  // Default: family_3br (3BR/2BA + Garage)
+  const rooms = [
+    { name: 'Living Room', type: 'living', x1: bx, y1: by + 5, x2: bx + 6, y2: by + 8 },
+    { name: 'Kitchen', type: 'kitchen', x1: bx + 4, y1: by + 2, x2: bx + 7, y2: by + 4 },
+    { name: 'Primary Bedroom', type: 'bedroom', x1: bx, y1: by, x2: bx + 3, y2: by + 2 },
+    { name: 'Guest Bedroom', type: 'bedroom', x1: bx, y1: by + 3, x2: bx + 3, y2: by + 4 },
+    { name: 'Bath', type: 'bathroom', x1: bx + 4, y1: by, x2: bx + 6, y2: by + 1 },
+    { name: 'Garage', type: 'garage', x1: bx + 7, y1: by + 5, x2: bx + 10, y2: by + 8 }
+  ];
+  const doorSpecs = [
+    { x: bx + 3, y: by + 8, side: 'S', state: doorState, interior: false },
+    { x: bx + 8, y: by + 8, side: 'S', state: 'locked', interior: false },
+    { x: bx + 5, y: by + 4, side: 'S', state: 'unlocked', interior: true },
+    { x: bx + 2, y: by + 2, side: 'S', state: 'unlocked', interior: true },
+    { x: bx + 5, y: by + 1, side: 'S', state: 'unlocked', interior: true },
+    { x: bx + 7, y: by + 6, side: 'W', state: 'unlocked', interior: true }
+  ];
+
+  stampThinWallBuilding(chunk, {
+    id,
+    name: `${name} (3BR/2BA)`,
+    category: 'house',
+    rooms,
+    doorSpecs,
+    seed,
+    porchRect: { x1: bx + 2, y1: by + 9, x2: bx + 4, y2: by + 9 }
+  });
+
+  return {
+    lootSpots: [
+      { x: bx + 8.5, y: by + 6.5, room: 'garage', floor: 0 },
+      { x: bx + 5.5, y: by + 0.8, room: 'bathroom', floor: 0 },
+      { x: bx + 5.5, y: by + 3.2, room: 'kitchen', floor: 0 }
+    ],
+    zX: bx + 3.5,
+    zY: by + 6.5
+  };
+}
