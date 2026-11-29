@@ -19,9 +19,12 @@ import {
 } from './map.js';
 import {
   CHUNK_SIZE,
+  MAP_SIZE,
   getChunk,
+  classifyRoad,
   isInsideQuarryHub,
-  getRiverCenterX
+  isCreekTile,
+  getDistrictAt
 } from './chunks.js';
 import {
   drawIsoBox,
@@ -288,8 +291,11 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
   ctx.fillStyle = '#090d14';
   ctx.fillRect(0, 0, w, h);
 
-  const camX = typeof camera.x === 'number' ? camera.x : player.x;
-  const camY = typeof camera.y === 'number' ? camera.y : player.y;
+  // Sync camera directly to player coordinates so worldToScreen centers on the player
+  camera.x = player.x;
+  camera.y = player.y;
+  const camX = camera.x;
+  const camY = camera.y;
 
   const chunks = activeChunks && activeChunks.length > 0 ? activeChunks : getActiveFallback(player);
 
@@ -504,37 +510,82 @@ function getActiveFallback(player) {
   return list;
 }
 
-export function renderMinimap(mctx, player, activeChunks) {
-  const size = 136;
-  const viewTiles = 180;
+export function renderMinimap(mctx, player) {
+  const size = mctx.canvas ? mctx.canvas.width : 136;
+  const viewTiles = 680;
   const scale = size / viewTiles;
 
   mctx.fillStyle = '#0f172a';
   mctx.fillRect(0, 0, size, size);
 
   const half = viewTiles / 2;
-  const startX = Math.floor(player.x - half);
-  const startY = Math.floor(player.y - half);
+  const startX = Math.max(0, Math.min(MAP_SIZE - viewTiles, Math.floor(player.x - half)));
+  const startY = Math.max(0, Math.min(MAP_SIZE - viewTiles, Math.floor(player.y - half)));
+  const step = 4;
 
-  for (let py = 0; py < size; py += 2) {
+  for (let py = 0; py < size; py += step) {
     const wy = startY + Math.floor(py / scale);
-    for (let px = 0; px < size; px += 2) {
+    for (let px = 0; px < size; px += step) {
       const wx = startX + Math.floor(px / scale);
+      const road = classifyRoad(wx, wy);
+
       if (isInsideQuarryHub(wx, wy)) {
-        mctx.fillStyle = '#14532d';
-      } else if (Math.abs(wx - getRiverCenterX(wy)) <= 3.6) {
-        mctx.fillStyle = '#0369a1';
+        mctx.fillStyle = '#16a34a';
+      } else if (road.kind !== 'none') {
+        mctx.fillStyle = road.tile === 2 ? '#f97316' : road.kind === 'freeway' ? '#64748b' : '#334155';
+      } else if (isCreekTile(wx, wy)) {
+        mctx.fillStyle = '#0284c7';
       } else {
-        mctx.fillStyle = '#1e293b';
+        const dist = getDistrictAt(wx, wy);
+        if (dist === 'downtown') {
+          mctx.fillStyle = '#263244';
+        } else if (dist === 'suburb_west' || dist === 'suburb_east') {
+          mctx.fillStyle = '#1b2e26';
+        } else {
+          mctx.fillStyle = '#13221a';
+        }
       }
-      mctx.fillRect(px, py, 2, 2);
+      mctx.fillRect(px, py, step, step);
     }
   }
 
-  const ppx = (player.x - startX) * scale;
-  const ppy = (player.y - startY) * scale;
+  // Quarry ellipse outline
+  mctx.strokeStyle = '#4ade80';
+  mctx.lineWidth = 1;
+  mctx.beginPath();
+  mctx.ellipse(
+    (QUARRY_X - startX) * scale,
+    (QUARRY_Y - startY) * scale,
+    QUARRY_RX * scale,
+    QUARRY_RY * scale,
+    0,
+    0,
+    Math.PI * 2
+  );
+  mctx.stroke();
+
+  // Police Precinct marker (1125, 916)
   mctx.fillStyle = '#38bdf8';
   mctx.beginPath();
-  mctx.arc(ppx, ppy, 3.5, 0, Math.PI * 2);
+  mctx.arc((1125 - startX) * scale, (916 - startY) * scale, 2.5, 0, Math.PI * 2);
   mctx.fill();
+
+  // Active rescue flare
+  if (rescueEvent && rescueEvent.active) {
+    mctx.fillStyle = '#f472b6';
+    mctx.beginPath();
+    mctx.arc((rescueEvent.x - startX) * scale, (rescueEvent.y - startY) * scale, 2.5, 0, Math.PI * 2);
+    mctx.fill();
+  }
+
+  // Player dot
+  const ppx = (player.x - startX) * scale;
+  const ppy = (player.y - startY) * scale;
+  mctx.fillStyle = '#ffffff';
+  mctx.beginPath();
+  mctx.arc(ppx, ppy, 3.2, 0, Math.PI * 2);
+  mctx.fill();
+  mctx.strokeStyle = '#38bdf8';
+  mctx.lineWidth = 1.5;
+  mctx.stroke();
 }
