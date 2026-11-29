@@ -852,6 +852,25 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
           ctx.font = 'bold 10px -apple-system, sans-serif';
           ctx.textAlign = 'center';
           ctx.fillText(t.name.toUpperCase() + (t.down ? ' (OFFLINE)' : ''), p.x, p.y - 190);
+          if (t.jam && !t.down) {
+            // Jammer box at the base plus an upload ring around the beacon.
+            drawIsoBox(ctx, t.x + 0.8, t.y + 0.1, t.x + 1.3, t.y + 0.6, 0, 8, camX, camY, {
+              left: '#7f1d1d',
+              right: '#991b1b',
+              top: '#facc15'
+            });
+            ctx.strokeStyle = t.jam.paused ? '#f59e0b' : '#facc15';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y - 172, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * t.jam.progress);
+            ctx.stroke();
+            ctx.fillStyle = t.jam.paused ? '#f59e0b' : '#facc15';
+            ctx.fillText(
+              t.jam.paused ? 'UPLOAD PAUSED' : 'JAMMING ' + Math.floor(t.jam.progress * 100) + '%',
+              p.x,
+              p.y - 204
+            );
+          }
         }
       });
     }

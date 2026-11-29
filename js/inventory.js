@@ -1,4 +1,20 @@
-import { convoyGarage, campUpgrades, rescueEvent } from './map.js';
+import { convoyGarage, campUpgrades, rescueEvent, act2 } from './map.js';
+
+function relayActStarted() {
+  return act2.started;
+}
+
+export function hasJammer() {
+  return inventory.some((item) => item.toolId === 'jammer');
+}
+
+export function consumeJammer(player) {
+  const idx = inventory.findIndex((item) => item.toolId === 'jammer');
+  if (idx === -1) return false;
+  inventory.splice(idx, 1);
+  updateBagHud(player);
+  return true;
+}
 import { droppedLoot } from './chunks.js';
 
 export const inventory = [];
@@ -341,6 +357,14 @@ export function openCraftingBench(player) {
       }
     },
     {
+      name: 'Signal Jammer',
+      cost: 5,
+      desc: 'Plant at a Sync Relay to take it offline • needs a Police Radio (not used up)',
+      hidden: !relayActStarted(),
+      check: () => (hasPoliceRadio() ? null : 'Need a Police Radio to tune the Jammer! (Downtown PD)'),
+      make: () => inventory.push({ name: 'Signal Jammer', type: 'tool', toolId: 'jammer', color: '#ef4444' })
+    },
+    {
       name: 'Nav Lens Implant',
       cost: 4,
       desc: '<span style="color:#c084fc;">Shows distance to missions • +15% Assimilation</span>',
@@ -356,6 +380,7 @@ export function openCraftingBench(player) {
   ];
 
   recipes.forEach((rec) => {
+    if (rec.hidden) return;
     const row = document.createElement('div');
     row.className = 'bag-item';
     row.innerHTML = `
@@ -369,6 +394,11 @@ export function openCraftingBench(player) {
       e.preventDefault();
       e.stopPropagation();
       if (rec.disabled) return;
+      const blocked = rec.check ? rec.check() : null;
+      if (blocked) {
+        showToast(blocked);
+        return;
+      }
       if ((player.scrap || 0) < rec.cost) {
         showToast(`Need ${rec.cost} Scrap!`);
         return;

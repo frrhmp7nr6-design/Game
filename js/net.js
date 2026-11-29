@@ -72,6 +72,8 @@ export function initNetwork(player, callbacks) {
       callbacks.onRemoteConvoy(payload);
     } else if (payload.kind === 'bench' && callbacks.onRemoteBench) {
       callbacks.onRemoteBench(payload);
+    } else if (payload.kind === 'tower' && callbacks.onRemoteTower) {
+      callbacks.onRemoteTower(payload);
     }
   });
 

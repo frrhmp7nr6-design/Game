@@ -155,6 +155,12 @@ async function runIsoWalk() {
         if (idx !== -1) c.zombies.splice(idx, 1);
       }
     },
+    onRemoteTower: function onRemoteTower(msg) {
+      const tower = mapMod.syncTowers.find(function findTower(t) {
+        return t.id === msg.id;
+      });
+      if (tower) takeTowerOffline(tower, false);
+    },
     onRemoteBench: function onRemoteBench(msg) {
       const atCamp = msg.site === 'camp';
       const bench = atCamp ? mapMod.corridorCamp.bench : mapMod.quarryWorkbench;
@@ -384,6 +390,11 @@ async function runIsoWalk() {
       invMod.showToast('Escorting ' + ev.name + ' back to Rockmart Quarry Hub!');
       return;
     }
+    const plantTower = getPlantableTower();
+    if (plantTower) {
+      plantJammer(plantTower);
+      return;
+    }
     if (nearWorkbench) {
       invMod.openCraftingBench(player);
       return;
@@ -475,6 +486,87 @@ async function runIsoWalk() {
       }
     }
     return best;
+  }
+
+  // ---- Signal Jammer: planting, holding the area, relay waves ----
+  let jam = null;
+
+  function getPlantableTower() {
+    if (!mapMod.act2.started || jam || !invMod.hasJammer()) return null;
+    const t = getNearestStandingTower();
+    if (!t) return null;
+    return Math.hypot(t.x - player.x, t.y - player.y) <= mapMod.JAM_PLANT_RANGE ? t : null;
+  }
+
+  function plantJammer(tower) {
+    if (!invMod.consumeJammer(player)) return;
+    jam = { tower, progress: 0, waveTimer: 2, wave: 0, paused: false };
+    tower.jam = { progress: 0, paused: false };
+    invMod.showToast('Jammer planted! Uploading... hold the area. The Synced are coming!');
+  }
+
+  function spawnRelayWave() {
+    const tower = jam.tower;
+    const wave = jam.wave;
+    const count = 2 + Math.min(wave, 2);
+    let spawned = 0;
+    for (let i = 0; i < count * 4 && spawned < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 9 + Math.random() * 4;
+      const x = tower.x + Math.cos(ang) * dist;
+      const y = tower.y + Math.sin(ang) * dist;
+      if (!mapMod.canWalkTo(x, y, 0.3, activeChunks)) continue;
+      // Later waves bring sprinters, and the last waves a brute.
+      const ring = wave >= 3 && spawned === 0 ? 3 : wave >= 1 ? 2 : 1;
+      const id = 'wave-' + tower.id + '-' + Date.now() + '-' + wave + '-' + i;
+      if (chunksMod.spawnHuntingSynced(id, x, y, ring, tower.x, tower.y)) spawned++;
+    }
+    jam.wave++;
+  }
+
+  function updateJam(dt) {
+    if (!jam) return;
+    const tower = jam.tower;
+    if (tower.down) {
+      jam = null;
+      return;
+    }
+    jam.paused = Math.hypot(tower.x - player.x, tower.y - player.y) > mapMod.JAM_HOLD_RANGE;
+    if (!jam.paused) {
+      jam.progress = Math.min(1, jam.progress + dt / mapMod.JAM_DURATION);
+      jam.waveTimer -= dt;
+      if (jam.waveTimer <= 0) {
+        spawnRelayWave();
+        jam.waveTimer = mapMod.JAM_WAVE_INTERVAL;
+      }
+    }
+    tower.jam = { progress: jam.progress, paused: jam.paused };
+    if (jam.progress >= 1) {
+      jam = null;
+      takeTowerOffline(tower, true);
+    }
+  }
+
+  function takeTowerOffline(tower, byMe) {
+    if (tower.down) return;
+    tower.down = true;
+    tower.jam = null;
+    if (jam && jam.tower === tower) jam = null;
+    const down = mapMod.syncTowers.filter(function isDown(t) {
+      return t.down;
+    }).length;
+    chunksMod.setSwarmReduction(down * 0.2);
+    const allDown = down === mapMod.syncTowers.length;
+    if (byMe) {
+      player.scrap = (player.scrap || 0) + 6;
+      netMod.broadcastWorldEvent({ kind: 'tower', id: tower.id });
+    }
+    invMod.showToast(
+      allDown
+        ? 'ALL SYNC RELAYS OFFLINE! The Synced are scattering across Rockmart.'
+        : (byMe ? tower.name + ' is OFFLINE! +6 Scrap. ' : 'A teammate took ' + tower.name + ' offline! ') +
+            'The swarm is thinning.'
+    );
   }
 
   function countImplants() {
@@ -571,6 +663,7 @@ async function runIsoWalk() {
       invMod.showToast('Convoy camp secured! The campfire heals, and you can build a Workbench here.');
     }
     updateSignalPull(dt);
+    updateJam(dt);
 
     if (nearCampfire && player.hp < player.maxHp) {
       const healRate = mapMod.campUpgrades.medicTent ? 9.0 : 4.5;
@@ -698,12 +791,20 @@ async function runIsoWalk() {
       : garage.points + ' / ' + garage.targetPoints + ' SUPPLIES';
     specCountEl.textContent = garage.specialists + ' NPCs';
     scrapPill.textContent = (player.scrap || 0) + ' SCRAP';
-    missionSubEl.textContent = player.signalPull > 0
+    missionSubEl.textContent = jam
+      ? jam.paused
+        ? '⚠ UPLOAD PAUSED — get back to the ' + jam.tower.name + '!'
+        : 'JAMMING ' + jam.tower.name + ' — ' + Math.floor(jam.progress * 100) + '% · hold the area!'
+      : player.signalPull > 0
       ? '⚠ SIGNAL PULL +' + player.signalPull.toFixed(1) + '%/s assimilation — move away from the Relay!'
       : mapMod.act2.started && !mapMod.act2.campReached
       ? 'ACT 2: Follow the CAMP arrow to the convoy on US-278 (930, 530).'
+      : mapMod.act2.started && towersLeft === 0
+      ? 'All Sync Relays offline! The Synced are thinning out. The OptiMax Clinic still broadcasts...'
+      : mapMod.act2.started && invMod.hasJammer()
+      ? 'Take your Signal Jammer to a RELAY and plant it (stand right next to the tower).'
       : mapMod.act2.started
-      ? 'Scout the ' + towersLeft + ' Sync Relays (RELAY arrow). Implants make their signal pull you in.'
+      ? 'Craft a Signal Jammer at a Workbench (5 scrap + carry a Police Radio), then plant it at a RELAY.'
       : garage.launched
       ? 'Iron Convoy launched! Keep roaming Rockmart and rescuing survivors.'
       : garage.points >= garage.targetPoints
@@ -730,6 +831,9 @@ async function runIsoWalk() {
 
     if (canRescueNow) {
       specialBtn.innerHTML = 'RESCUE<br/>NPC';
+      specialBtn.classList.add('visible');
+    } else if (getPlantableTower()) {
+      specialBtn.innerHTML = 'PLANT<br/>JAMMER';
       specialBtn.classList.add('visible');
     } else if (nearWorkbench) {
       specialBtn.innerHTML = 'CRAFT<br/>BENCH';

@@ -752,8 +752,42 @@ function isSpawnBlockedByProp(chunk, wx, wy) {
   return false;
 }
 
-function addChunkZombie(chunk, id, x, y, ring, isBoss = false) {
+// Each Sync Relay taken offline thins the Synced across Rockmart. The roll is
+// seeded by the zombie's id, so every player sees the same Synced removed.
+let swarmReduction = 0;
+function isThinnedOut(id) {
+  if (swarmReduction <= 0) return false;
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return hash2d(h & 0xffff, (h >>> 16) & 0xffff) < swarmReduction;
+}
+
+export function setSwarmReduction(fraction) {
+  swarmReduction = Math.max(0, Math.min(0.9, fraction));
+  for (const chunk of chunkCache.values()) {
+    if (!chunk || !chunk.zombies) continue;
+    chunk.zombies = chunk.zombies.filter((z) => z.isBoss || z.isWave || !isThinnedOut(z.id));
+  }
+}
+
+// Spawns a Synced that is already hunting the player (used for relay waves).
+export function spawnHuntingSynced(id, x, y, ring, targetX, targetY) {
+  const chunk = getChunk(Math.floor(x / CHUNK_SIZE), Math.floor(y / CHUNK_SIZE));
+  if (!chunk) return false;
+  const before = chunk.zombies.length;
+  addChunkZombie(chunk, id, x, y, ring, false, true);
+  if (chunk.zombies.length === before) return false;
+  const z = chunk.zombies[chunk.zombies.length - 1];
+  z.isWave = true;
+  z.aggro = true;
+  z.lastKnownX = targetX;
+  z.lastKnownY = targetY;
+  return true;
+}
+
+function addChunkZombie(chunk, id, x, y, ring, isBoss = false, ignoreThinning = false) {
   if (killedZombieIds.has(id)) return;
+  if (!isBoss && !ignoreThinning && isThinnedOut(id)) return;
 
   // Nudge spawn point if it overlaps solid interior furniture
   let spawnX = x;

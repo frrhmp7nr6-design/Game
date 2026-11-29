@@ -63,6 +63,12 @@ export const corridorCamp = {
 };
 
 export const TOWER_PULL_RADIUS = 60;
+// Planting a Signal Jammer: stand within PLANT range, then hold the area
+// (stay within HOLD range) for the upload while waves of Synced attack.
+export const JAM_PLANT_RANGE = 3;
+export const JAM_HOLD_RANGE = 14;
+export const JAM_DURATION = 40;
+export const JAM_WAVE_INTERVAL = 9;
 export const syncTowers = [
   { id: 'eastbrook', name: 'Eastbrook Relay', x: 1610, y: 790, down: false },
   { id: 'cedar', name: 'Cedar Valley Relay', x: 640, y: 1480, down: false },
