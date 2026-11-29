@@ -15,7 +15,7 @@ if errorlevel 1 (
 rem Only start the server if nothing is already serving port 8080
 powershell -NoProfile -Command "try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 1 http://localhost:8080/index.html) | Out-Null; exit 0 } catch { exit 1 }"
 if errorlevel 1 (
-  start "Game server" /min python -m http.server 8080
+  start "Game server" /min python serve.py 8080
   timeout /t 2 >nul
 )
 
