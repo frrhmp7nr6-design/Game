@@ -1,25 +1,8 @@
-import {
-  MAP_SIZE,
-  CENTER,
-  QUARRY_X,
-  QUARRY_Y,
-  QUARRY_RX,
-  QUARRY_RY,
-  getQuarryCenter,
-  getTileAt,
-  getActiveChunks,
-  droppedLoot
-} from './chunks.js';
+import { getTileAt, droppedLoot } from './chunks.js';
 
-export {
-  MAP_SIZE,
-  CENTER,
-  QUARRY_X,
-  QUARRY_Y,
-  QUARRY_RX,
-  QUARRY_RY,
-  getQuarryCenter
-};
+export const WORLD_SIZE = 2048;
+export const QUARRY_X = 1008;
+export const QUARRY_Y = 1460;
 
 export const TILE_W = 64;
 export const TILE_H = 32;
@@ -36,51 +19,13 @@ export function rotateCamera() {
   return camera.rotation;
 }
 
-export function rotateCoords(wx, wy, rot = camera.rotation) {
-  const dx = wx - CENTER;
-  const dy = wy - CENTER;
-  switch (rot) {
-    case 1:
-      return { rx: CENTER - dy, ry: CENTER + dx };
-    case 2:
-      return { rx: CENTER - dx, ry: CENTER - dy };
-    case 3:
-      return { rx: CENTER + dy, ry: CENTER - dx };
-    default:
-      return { rx: wx, ry: wy };
-  }
-}
-
-export function worldToScreen(wx, wy, camX, camY) {
-  const { rx, ry } = rotateCoords(wx, wy);
-  return {
-    x: (rx - ry) * (TILE_W / 2) + window.innerWidth / 2 - camX,
-    y: (rx + ry) * (TILE_H / 2) + window.innerHeight / 2 - camY
-  };
-}
-
-export function screenToWorld(sx, sy, camX = camera.x, camY = camera.y) {
-  const nx = (sx - window.innerWidth * 0.5 + camX) / (TILE_W * 0.5);
-  const ny = (sy - window.innerHeight * 0.5 + camY) / (TILE_H * 0.5);
-  const rx = (nx + ny) * 0.5;
-  const ry = (ny - nx) * 0.5;
-  const dx = rx - CENTER;
-  const dy = ry - CENTER;
-  switch (camera.rotation) {
-    case 1:
-      return { x: CENTER + dy, y: CENTER - dx };
-    case 2:
-      return { x: CENTER - dx, y: CENTER - dy };
-    case 3:
-      return { x: CENTER - dy, y: CENTER + dx };
-    default:
-      return { x: rx, y: ry };
-  }
+export function getQuarryCenter() {
+  return { x: QUARRY_X, y: QUARRY_Y };
 }
 
 export const convoyGarage = {
-  x: QUARRY_X - 10.5,
-  y: QUARRY_Y - 11.5,
+  x: QUARRY_X - 6,
+  y: QUARRY_Y - 4,
   points: 0,
   targetPoints: 20,
   specialists: 0,
@@ -88,283 +33,173 @@ export const convoyGarage = {
 };
 
 export const quarryWorkbench = {
-  x: QUARRY_X + 11.5,
-  y: QUARRY_Y - 11.5
+  x: QUARRY_X + 4,
+  y: QUARRY_Y - 3
 };
 
 export const quarryCampfire = {
-  x: QUARRY_X + 0.5,
-  y: QUARRY_Y + 0.5
-};
-
-export function syncQuarryLandmarks() {
-  const qc = getQuarryCenter();
-  convoyGarage.x = qc.x - 10.5;
-  convoyGarage.y = qc.y - 11.5;
-  quarryWorkbench.x = qc.x + 11.5;
-  quarryWorkbench.y = qc.y - 11.5;
-  quarryCampfire.x = qc.x + 0.5;
-  quarryCampfire.y = qc.y + 0.5;
-}
-
-export const policePrecinct = {
-  x: 1125.5,
-  y: 916.5
+  x: QUARRY_X + 1,
+  y: QUARRY_Y + 2
 };
 
 export const campUpgrades = {
-  medicTent: false,
   armory: false,
-  watchtower: false
-};
-
-const DISTRESS_LOCATIONS = [
-  {
-    name: 'Mechanic Dale',
-    role: 'Diesel Mechanic',
-    x: 980.5,
-    y: 890.5,
-    callout: 'Pinned down on Elm Ave in Downtown Rockmart!'
-  },
-  {
-    name: 'Nurse Clara',
-    role: 'Trauma Nurse',
-    x: 1140.5,
-    y: 710.5,
-    callout: 'Trapped on Piedmont Blvd near Midtown Pharmacy!'
-  },
-  {
-    name: 'Gunsmith Marcus',
-    role: 'Armorer',
-    x: 540.5,
-    y: 760.5,
-    callout: 'Barricaded along Westfield Rd in Oakridge Suburbs!'
-  },
-  {
-    name: 'Quartermaster Mae',
-    role: 'Supply Lead',
-    x: 920.5,
-    y: 515.5,
-    callout: 'Holding out at the US-278 Truck Stop!'
-  },
-  {
-    name: 'Engineer Brooks',
-    role: 'Civil Engineer',
-    x: 1580.5,
-    y: 740.5,
-    callout: 'Stranded across the Euharlee River in Eastbrook Suburbs!'
-  }
-];
-
-export const rescueEvent = {
-  active: false,
-  id: 0,
-  name: 'Mechanic Dale',
-  role: 'Diesel Mechanic',
-  callout: '',
-  x: 980.5,
-  y: 890.5,
-  following: false,
-  radioPingTimer: 0
+  medicTent: false
 };
 
 export const rescuedSpecialists = [];
 
+const RESCUE_CANDIDATES = [
+  {
+    name: 'Dr. Elena Vance',
+    role: 'Trauma Surgeon',
+    x: 1128,
+    y: 912,
+    callout: 'Pinned down near Downtown Rockmart Clinic on Marble St! Send help!'
+  },
+  {
+    name: 'Marcus Cole',
+    role: 'Diesel Mechanic',
+    x: 1095,
+    y: 1180,
+    callout: 'Trapped inside the S Marble St auto bay—zombies outside the shutter!'
+  },
+  {
+    name: 'Sgt. Maya Lin',
+    role: 'Comms Specialist',
+    x: 1140,
+    y: 895,
+    callout: 'Broadcasting from Rockmart Precinct roof—need escort to the Quarry!'
+  },
+  {
+    name: 'Owen Mercer',
+    role: 'Quarry Blaster',
+    x: 960,
+    y: 1320,
+    callout: 'Cornered by the north quarry access road—low on flares!'
+  }
+];
+
+let rescueIndex = 0;
+
+export const rescueEvent = {
+  active: false,
+  following: false,
+  name: '',
+  role: '',
+  x: 1128,
+  y: 912,
+  callout: '',
+  radioPingTimer: 0
+};
+
 export function spawnNextRescueFlare() {
-  const id = rescueEvent.id + 1;
-  const spot = DISTRESS_LOCATIONS[(id - 1) % DISTRESS_LOCATIONS.length];
-
+  const spec = RESCUE_CANDIDATES[rescueIndex % RESCUE_CANDIDATES.length];
+  rescueIndex += 1;
   rescueEvent.active = true;
-  rescueEvent.id = id;
-  rescueEvent.name = spot.name;
-  rescueEvent.role = spot.role;
-  rescueEvent.callout = spot.callout;
-  rescueEvent.x = spot.x;
-  rescueEvent.y = spot.y;
   rescueEvent.following = false;
+  rescueEvent.name = spec.name;
+  rescueEvent.role = spec.role;
+  rescueEvent.x = spec.x;
+  rescueEvent.y = spec.y;
+  rescueEvent.callout = spec.callout;
   rescueEvent.radioPingTimer = 0;
-  return rescueEvent;
 }
 
-export function getDoorAt(tx, ty, activeChunks) {
-  for (const c of activeChunks) {
-    for (const d of c.doors) {
-      if (d.x === tx && d.y === ty) return d;
-    }
-  }
-  return null;
+function rotateOffset(dx, dy, rot) {
+  if (rot === 1) return { rx: -dy, ry: dx };
+  if (rot === 2) return { rx: -dx, ry: -dy };
+  if (rot === 3) return { rx: dy, ry: -dx };
+  return { rx: dx, ry: dy };
 }
 
-export function getBuildingAt(wx, wy, activeChunks) {
-  const tx = Math.floor(wx);
-  const ty = Math.floor(wy);
-  const key = `${tx},${ty}`;
-  for (const c of activeChunks) {
-    for (const b of c.buildings) {
-      if (b.cellSet && b.cellSet.has(key)) {
-        return b;
-      }
-      if (tx >= b.x1 && tx <= b.x2 && ty >= b.y1 && ty <= b.y2) {
-        return b;
-      }
-    }
-  }
-  return null;
+export function worldToScreen(wx, wy, camX = camera.x, camY = camera.y) {
+  const dx = wx - camX;
+  const dy = wy - camY;
+  const { rx, ry } = rotateOffset(dx, dy, camera.rotation);
+  const zoom = camera.zoom || 1;
+  const sx = (rx - ry) * (TILE_W * 0.5) * zoom + window.innerWidth * 0.5;
+  const sy = (rx + ry) * (TILE_H * 0.5) * zoom + window.innerHeight * 0.5;
+  return { x: sx, y: sy };
 }
 
-export function isBuildingRevealed(building, player, activeChunks) {
-  if (!building) return true;
-  if (building.defaultRevealed) return true;
-
-  const pBldg = getBuildingAt(player.x, player.y, activeChunks);
-  if (pBldg && pBldg.id === building.id) return true;
-
-  for (const c of activeChunks) {
-    for (const d of c.doors) {
-      if (d.buildingId === building.id && d.state === 'open') {
-        const mx = d.orient === 'H' ? d.x + 0.5 : d.x;
-        const my = d.orient === 'H' ? d.y : d.y + 0.5;
-        if (Math.hypot(player.x - mx, player.y - my) < 2.6) {
-          return true;
-        }
-      }
-    }
-  }
-  return false;
-}
-
-function isEdgeBlocked(edgeKey, chunks) {
-  for (const c of chunks) {
-    if (c.edgeWalls && c.edgeWalls.has(edgeKey)) return true;
-    if (c.edgeDoors && c.edgeDoors.has(edgeKey)) {
-      const door = c.edgeDoors.get(edgeKey);
-      if (door && door.state !== 'open') return true;
-    }
-  }
-  return false;
-}
-
-export function hasLineOfSight(x1, y1, x2, y2, activeChunks) {
-  const chunks = activeChunks || getActiveChunks(x1, y1, 1);
-  const dist = Math.hypot(x2 - x1, y2 - y1);
-  const steps = Math.max(2, Math.ceil(dist * 6));
-  let prevTx = Math.floor(x1);
-  let prevTy = Math.floor(y1);
-
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    const sx = x1 + (x2 - x1) * t;
-    const sy = y1 + (y2 - y1) * t;
-    const tx = Math.floor(sx);
-    const ty = Math.floor(sy);
-
-    if (getTileAt(tx, ty) === 2) return false;
-
-    if (tx !== prevTx) {
-      const gx = Math.max(tx, prevTx);
-      if (isEdgeBlocked(`V:${gx},${prevTy}`, chunks) || isEdgeBlocked(`V:${gx},${ty}`, chunks)) {
-        return false;
-      }
-      prevTx = tx;
-    }
-    if (ty !== prevTy) {
-      const gy = Math.max(ty, prevTy);
-      if (isEdgeBlocked(`H:${prevTx},${gy}`, chunks) || isEdgeBlocked(`H:${tx},${gy}`, chunks)) {
-        return false;
-      }
-      prevTy = ty;
-    }
-  }
-  return true;
-}
-
-function hitsSolidProp(nx, ny, radius, chunks) {
-  const r = Math.min(radius, 0.24);
-  for (const c of chunks) {
-    for (const b of c.buildings) {
-      if (!b.props) continue;
-      for (const p of b.props) {
-        if (!p.solid) continue;
-        const x1 = p.x;
-        const y1 = p.y;
-        const x2 = p.x + (p.w || 1);
-        const y2 = p.y + (p.d || 1);
-        if (nx + r > x1 && nx - r < x2 && ny + r > y1 && ny - r < y2) {
-          return true;
-        }
-      }
-    }
-
-    if (c.props) {
-      for (const p of c.props) {
-        if (!p.solid) continue;
-        if (p.kind === 'car') {
-          if (nx + r > p.x - 1.0 && nx - r < p.x + 1.0 && ny + r > p.y - 0.55 && ny - r < p.y + 0.55) {
-            return true;
-          }
-        } else {
-          if (Math.hypot(nx - p.x, ny - p.y) < r + 0.26) {
-            return true;
-          }
-        }
-      }
-    }
-  }
-  return false;
+export function screenToWorld(sx, sy, camX = camera.x, camY = camera.y) {
+  const zoom = camera.zoom || 1;
+  const nx = (sx - window.innerWidth * 0.5) / (TILE_W * 0.5 * zoom);
+  const ny = (sy - window.innerHeight * 0.5) / (TILE_H * 0.5 * zoom);
+  const rx = (nx + ny) * 0.5;
+  const ry = (ny - nx) * 0.5;
+  const invRot = (4 - (camera.rotation % 4)) % 4;
+  const { rx: dx, ry: dy } = rotateOffset(rx, ry, invRot);
+  return { x: camX + dx, y: camY + dy };
 }
 
 export function isSolidTile(tile, tx, ty) {
   if (tile === 2) return true;
   if (typeof tx === 'number' && typeof ty === 'number') {
-    if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return true;
+    if (tx < 0 || ty < 0 || tx >= WORLD_SIZE || ty >= WORLD_SIZE) return true;
   }
   return false;
 }
 
-export function isTileBlocked(tx, ty, activeChunks) {
-  if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return true;
-  return isSolidTile(getTileAt(tx, ty), tx, ty);
+export function isDoorBlocking(tx, ty, activeChunks) {
+  if (!activeChunks) return false;
+  for (const c of activeChunks) {
+    if (!c.doors) continue;
+    for (const d of c.doors) {
+      if (d.state === 'open') continue;
+      if (Math.floor(d.x) === tx && Math.floor(d.y) === ty) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
-export function canWalkTo(nx, ny, radius, activeChunks) {
-  const chunks = activeChunks || getActiveChunks(nx, ny, 1);
+export function canWalkTo(nx, ny, radius = 0.28, activeChunks = []) {
+  if (nx < 2 || ny < 2 || nx >= WORLD_SIZE - 2 || ny >= WORLD_SIZE - 2) {
+    return false;
+  }
 
-  const corners = [
-    [nx - radius, ny - radius],
-    [nx + radius, ny - radius],
-    [nx - radius, ny + radius],
-    [nx + radius, ny + radius]
+  const offsets = [
+    [-radius, -radius],
+    [radius, -radius],
+    [-radius, radius],
+    [radius, radius],
+    [0, 0]
   ];
-  for (const [cx, cy] of corners) {
-    if (isTileBlocked(Math.floor(cx), Math.floor(cy), chunks)) return false;
-  }
 
-  const minTx = Math.floor(nx - radius);
-  const maxTx = Math.floor(nx + radius);
-  const minTy = Math.floor(ny - radius);
-  const maxTy = Math.floor(ny + radius);
+  for (let i = 0; i < offsets.length; i++) {
+    const px = nx + offsets[i][0];
+    const py = ny + offsets[i][1];
+    const tx = Math.floor(px);
+    const ty = Math.floor(py);
 
-  for (let gx = minTx + 1; gx <= maxTx; gx++) {
-    for (let ty = minTy; ty <= maxTy; ty++) {
-      if (isEdgeBlocked(`V:${gx},${ty}`, chunks)) return false;
+    const tile = getTileAt(tx, ty);
+    if (isSolidTile(tile, tx, ty)) return false;
+
+    if (isDoorBlocking(tx, ty, activeChunks)) {
+      return false;
     }
   }
-
-  for (let gy = minTy + 1; gy <= maxTy; gy++) {
-    for (let tx = minTx; tx <= maxTx; tx++) {
-      if (isEdgeBlocked(`H:${tx},${gy}`, chunks)) return false;
-    }
-  }
-
-  if (hitsSolidProp(nx, ny, radius, chunks)) return false;
 
   return true;
 }
 
-export function getNearbyLootList(activeChunks) {
-  const all = [...droppedLoot];
-  for (const c of activeChunks) {
-    for (const item of c.loot) all.push(item);
+export function getNearbyLootList(activeChunks = []) {
+  const list = [];
+  if (Array.isArray(droppedLoot)) {
+    for (let i = 0; i < droppedLoot.length; i++) {
+      list.push(droppedLoot[i]);
+    }
   }
-  return all;
+  for (let i = 0; i < activeChunks.length; i++) {
+    const chunk = activeChunks[i];
+    if (chunk && Array.isArray(chunk.loot)) {
+      for (let j = 0; j < chunk.loot.length; j++) {
+        list.push(chunk.loot[j]);
+      }
+    }
+  }
+  return list;
 }
