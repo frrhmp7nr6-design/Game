@@ -34,8 +34,11 @@ import {
   getPlayerSeeThroughHole,
   drawWithSeeThrough,
   PLAYER_SORT_BIAS,
-  isPlayerBehindWall,
-  wallCoversPlayer
+  OCCLUDER_FADE_ALPHA,
+  wallBox,
+  doorBox,
+  propBox,
+  occlusionVsPlayer
 } from './render_buildings.js';
 import { fxList } from './combat.js';
 import { sticks, MAX_STICK_R } from './input.js';
@@ -51,6 +54,18 @@ function getBldgProps(b) {
   if (Array.isArray(b.props)) return b.props;
   if (b.floors && b.floors[0] && Array.isArray(b.floors[0].props)) return b.floors[0].props;
   return [];
+}
+
+// Draws with OCCLUDER_FADE_ALPHA when the thing is painted over the player
+function withFade(ctx, faded, drawFn) {
+  if (!faded) {
+    drawFn();
+    return;
+  }
+  ctx.save();
+  ctx.globalAlpha *= OCCLUDER_FADE_ALPHA;
+  drawFn();
+  ctx.restore();
 }
 
 function pointInBuilding(b, x, y) {
@@ -517,18 +532,13 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
         const mx = wall.orient === 'H' ? wall.x + 0.5 : wall.x;
         const my = wall.orient === 'H' ? wall.y : wall.y + 0.5;
         const r = rotateCoords(mx, my);
-        let depth = r.rx + r.ry;
-        // Midpoint depth can put a wall on the wrong side of the player (e.g. when they
-        // stand near one end of it). Where the wall overlaps the player on screen, order
-        // it by which side of the wall the player is actually on.
-        if (wallCoversPlayer(wall, player, camX, camY)) {
-          depth = isPlayerBehindWall(wall, player)
-            ? Math.max(depth, playerSortDepth + 0.01)
-            : Math.min(depth, playerSortDepth - 0.01);
-        }
+        // Centre-point depth can put a wall on the wrong side of the player (e.g. near
+        // one end of it); occlusionVsPlayer fixes the order where they overlap.
+        const occ = occlusionVsPlayer(wallBox(wall), r.rx + r.ry, player, playerSortDepth, camX, camY);
         drawables.push({
-          depth,
-          draw: () => drawWithSeeThrough(ctx, view.hole, () => drawThinWall(ctx, wall, b, camX, camY, player))
+          depth: occ.depth,
+          draw: () =>
+            drawWithSeeThrough(ctx, view.hole, () => drawThinWall(ctx, wall, b, camX, camY, occ.faded))
         });
       }
 
@@ -538,9 +548,10 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
         const cx = prop.x + (prop.w || 1) / 2;
         const cy = prop.y + (prop.d || 1) / 2;
         const r = rotateCoords(cx, cy);
+        const occ = occlusionVsPlayer(propBox(prop), r.rx + r.ry + 0.04, player, playerSortDepth, camX, camY);
         drawables.push({
-          depth: r.rx + r.ry + 0.04,
-          draw: () => drawInteriorProp(ctx, prop, camX, camY)
+          depth: occ.depth,
+          draw: () => withFade(ctx, occ.faded, () => drawInteriorProp(ctx, prop, camX, camY))
         });
       }
     }
@@ -551,11 +562,14 @@ export function renderFrame(ctx, player, activeChunks, nearbyLoot, nearbyDoor, o
       const mx = d.orient === 'H' ? d.x + 0.5 : d.x;
       const my = d.orient === 'H' ? d.y : d.y + 0.5;
       const r = rotateCoords(mx, my);
+      const occ = occlusionVsPlayer(doorBox(d), r.rx + r.ry + 0.02, player, playerSortDepth, camX, camY);
       drawables.push({
-        depth: r.rx + r.ry + 0.02,
+        depth: occ.depth,
         draw: () =>
           drawWithSeeThrough(ctx, dView ? dView.hole : null, () =>
-            drawEdgeDoor(ctx, d, camX, camY, nearbyDoor && nearbyDoor.key === d.key)
+            withFade(ctx, occ.faded, () =>
+              drawEdgeDoor(ctx, d, camX, camY, nearbyDoor && nearbyDoor.key === d.key)
+            )
           )
       });
     }

@@ -198,9 +198,12 @@ export function drawWithSeeThrough(ctx, hole, drawFn) {
   ctx.restore();
 }
 
-// Depth offsets used by renderFrame's painter sort (render.js): walls sort at their
-// midpoint, the player at its position + PLAYER_SORT_BIAS.
+// The player sorts at its position + PLAYER_SORT_BIAS in renderFrame's painter sort
+// (render.js); everything else sorts by a single centre point.
 export const PLAYER_SORT_BIAS = 0.06;
+
+// Alpha for a wall, door or prop that is painted over the player
+export const OCCLUDER_FADE_ALPHA = 0.28;
 
 // Player sprite points (screen offsets from the feet) that must stay visible
 const PLAYER_BODY_SAMPLES = [
@@ -211,49 +214,84 @@ const PLAYER_BODY_SAMPLES = [
   [0, -26]
 ];
 
-export function thinWallHeight(wall) {
-  return wall.isExterior ? 42 : 34;
+const WALL_THICK = 0.11;
+const DOOR_THICK = 0.12;
+
+// --- Ground-plane boxes { x1, y1, x2, y2, h } matching what each draw function paints
+
+export function wallBox(wall) {
+  const h = wall.isExterior ? 42 : 34;
+  const t = WALL_THICK / 2;
+  return wall.orient === 'H'
+    ? { x1: wall.x, y1: wall.y - t, x2: wall.x + 1, y2: wall.y + t, h }
+    : { x1: wall.x - t, y1: wall.y, x2: wall.x + t, y2: wall.y + 1, h };
 }
 
-// True when the wall's line is nearer the camera than the player, i.e. the player
-// is on the far side of the wall. Projecting the player onto the wall's line means
-// only the side matters, not where along the wall they stand.
-export function isPlayerBehindWall(wall, player) {
-  const projX = wall.orient === 'H' ? player.x : wall.x;
-  const projY = wall.orient === 'H' ? wall.y : player.y;
-  const wRot = rotateCoords(projX, projY);
-  const pRot = rotateCoords(player.x, player.y);
-  return wRot.rx + wRot.ry > pRot.rx + pRot.ry;
+export function doorBox(door) {
+  if (door.state === 'open') {
+    return door.orient === 'H'
+      ? { x1: door.x + 0.05, y1: door.y, x2: door.x + 0.18, y2: door.y + 0.85, h: 34 }
+      : { x1: door.x, y1: door.y + 0.05, x2: door.x + 0.85, y2: door.y + 0.18, h: 34 };
+  }
+  const t = DOOR_THICK / 2;
+  return door.orient === 'H'
+    ? { x1: door.x + 0.06, y1: door.y - t, x2: door.x + 0.94, y2: door.y + t, h: 36 }
+    : { x1: door.x - t, y1: door.y + 0.06, x2: door.x + t, y2: door.y + 0.94, h: 36 };
 }
 
-// True when the wall's on-screen face overlaps the player sprite
-export function wallCoversPlayer(wall, player, camX, camY, wallH = thinWallHeight(wall)) {
-  if (!player) return false;
-  const a = worldToScreen(wall.x, wall.y, camX, camY);
-  const b =
-    wall.orient === 'H'
-      ? worldToScreen(wall.x + 1, wall.y, camX, camY)
-      : worldToScreen(wall.x, wall.y + 1, camX, camY);
-  const face = convexHull([
-    { x: a.x, y: a.y },
-    { x: b.x, y: b.y },
-    { x: b.x, y: b.y - wallH },
-    { x: a.x, y: a.y - wallH }
-  ]);
+const PROP_HEIGHTS = { bed: 12, sofa: 15, counter: 14, workbench: 14, fridge: 26, toilet: 15, tub: 9, shelf: 22 };
 
+export function propBox(prop) {
+  const w = prop.w || 1.5;
+  const d = prop.d || 1.0;
+  return { x1: prop.x, y1: prop.y, x2: prop.x + w, y2: prop.y + d, h: PROP_HEIGHTS[prop.kind] || 12 };
+}
+
+// Painter's order between the player (a point) and a box, by the separating axis in
+// camera-rotated space: 1 = box goes after the player (player is behind it),
+// -1 = box goes before the player (player is in front), 0 = undecided (overlapping).
+export function boxOrderVsPlayer(box, player) {
+  let rxMin = Infinity;
+  let rxMax = -Infinity;
+  let ryMin = Infinity;
+  let ryMax = -Infinity;
+  for (const [x, y] of [[box.x1, box.y1], [box.x2, box.y1], [box.x2, box.y2], [box.x1, box.y2]]) {
+    const r = rotateCoords(x, y);
+    rxMin = Math.min(rxMin, r.rx);
+    rxMax = Math.max(rxMax, r.rx);
+    ryMin = Math.min(ryMin, r.ry);
+    ryMax = Math.max(ryMax, r.ry);
+  }
+  const p = rotateCoords(player.x, player.y);
+  if (p.rx >= rxMax || p.ry >= ryMax) return -1;
+  if (p.rx <= rxMin || p.ry <= ryMin) return 1;
+  return 0;
+}
+
+// True when the box's on-screen shape overlaps the player sprite
+export function boxCoversPlayer(box, player, camX, camY) {
+  const pts = [];
+  for (const [x, y] of [[box.x1, box.y1], [box.x2, box.y1], [box.x2, box.y2], [box.x1, box.y2]]) {
+    const s = worldToScreen(x, y, camX, camY);
+    pts.push({ x: s.x, y: s.y }, { x: s.x, y: s.y - box.h });
+  }
+  const hull = convexHull(pts);
   const p = worldToScreen(player.x, player.y, camX, camY);
-  return PLAYER_BODY_SAMPLES.some(([ox, oy]) => pointInHull(face, p.x + ox, p.y + oy));
+  return PLAYER_BODY_SAMPLES.some(([ox, oy]) => pointInHull(hull, p.x + ox, p.y + oy));
 }
 
-// Fade a wall only when it really hides the player: the player is on its far side
-// AND its face overlaps the player sprite. render.js sorts overlapping walls by the
-// same side test, so a faded wall is always one painted on top of the player.
-export function isThinWallOccluding(wall, player, camX, camY, wallH) {
-  if (!player) return false;
-  return isPlayerBehindWall(wall, player) && wallCoversPlayer(wall, player, camX, camY, wallH);
+// How a box relates to the player this frame:
+//   depth  - sort depth, moved to the correct side of the player when they overlap
+//   faded  - true when the box is painted over the player (player behind it)
+export function occlusionVsPlayer(box, baseDepth, player, playerSortDepth, camX, camY) {
+  if (!player || !boxCoversPlayer(box, player, camX, camY)) return { depth: baseDepth, faded: false };
+  const order = boxOrderVsPlayer(box, player);
+  if (order > 0) return { depth: Math.max(baseDepth, playerSortDepth + 0.01), faded: true };
+  if (order < 0) return { depth: Math.min(baseDepth, playerSortDepth - 0.01), faded: false };
+  return { depth: baseDepth, faded: false };
 }
 
-export function drawThinWall(ctx, wall, building, camX, camY, player) {
+export function drawThinWall(ctx, wall, building, camX, camY, faded = false) {
   const pal = building?.palette;
   const colors = wall.isExterior
     ? pal
@@ -262,9 +300,8 @@ export function drawThinWall(ctx, wall, building, camX, camY, player) {
     : { left: '#cbd5e1', right: '#94a3b8', top: '#f1f5f9' };
 
   const h = wall.isExterior ? 42 : 34;
-  const occluding = isThinWallOccluding(wall, player, camX, camY, h);
-  const alpha = occluding ? 0.28 : 1;
-  const thick = 0.11;
+  const alpha = faded ? OCCLUDER_FADE_ALPHA : 1;
+  const thick = WALL_THICK;
 
   if (wall.orient === 'H') {
     drawIsoBox(ctx, wall.x, wall.y - thick / 2, wall.x + 1, wall.y + thick / 2, 0, h, camX, camY, colors, alpha);
